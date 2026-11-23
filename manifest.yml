@@ -119,34 +119,6 @@ modules:
           required: false
           description: Set to true only after the user explicitly agreed to the preview.
 
-  trigger:
-    - key: issue-events
-      function: issue-event-fn
-      events:
-        - avi:jira:created:issue
-        - avi:jira:updated:issue
-        - avi:jira:deleted:issue
-    - key: page-events
-      function: page-event-fn
-      events:
-        - avi:confluence:created:page
-        - avi:confluence:updated:page
-    - key: lifecycle
-      function: lifecycle-fn
-      events:
-        - avi:forge:installed:app
-        - avi:forge:upgraded:app
-
-  scheduledTrigger:
-    - key: daily-sweep
-      function: daily-sweep-fn
-      interval: day
-
-  consumer:
-    - key: index-consumer
-      queue: deja-vu-index
-      function: index-worker-fn
-
   sql:
     - key: main
       engine: mysql
@@ -162,17 +134,6 @@ modules:
       handler: index.linkRelatedAction
     - key: escalate-fn
       handler: index.escalateAction
-    - key: issue-event-fn
-      handler: index.onIssueEvent
-    - key: page-event-fn
-      handler: index.onPageEvent
-    - key: lifecycle-fn
-      handler: index.onLifecycle
-    - key: daily-sweep-fn
-      handler: index.dailySweep
-    - key: index-worker-fn
-      handler: index.indexWorker
-      timeoutSeconds: 900
 
 resources:
   - key: panel
