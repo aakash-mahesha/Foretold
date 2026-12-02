@@ -93,10 +93,15 @@ function groundTruth(items: Item[], state?: State) {
   const clusters: Record<string, string[]> = {};
   for (const it of items) { const c = s(it.meta, 'cluster'); if (c) (clusters[c] ??= []).push(it.id); }
   return {
-    note: 'Seeded demo data. Ground truth for Déjà Vu matching: for each query item, which OLDER items should be surfaced (recall) and which look similar but must not match strongly (decoys).',
+    note: 'Seeded demo data. Ground truth for Déjà Vu matching: for each query item, which OLDER items should be surfaced (recall) and which look similar but must not match strongly (decoys). Promises: the incident each action item was promised for (scores the badge\'s open-promise count).',
     generatedFrom: 'seed/corpus/*.md',
     clusters: Object.fromEntries(Object.entries(clusters).map(([c, ids]) => [c, ids.map((id) => ({ id, ref: where(id) }))])),
     oneOffIncidents: items.filter((i) => i.meta.kind === 'incident' && !i.meta.cluster).map((i) => ({ id: i.id, ref: where(i.id) })),
+    promises: items.filter((i) => i.meta.kind === 'action').map((i) => {
+      const from = s(i.meta, 'from');
+      const src = items.find((x) => x.id === from);
+      return { id: i.id, ref: where(i.id), incident: (src?.meta.kind === 'postmortem' ? s(src.meta, 'incident') : from) ?? null };
+    }),
     queries: items.filter((i) => i.meta.recall || i.meta.decoys).map((i) => ({
       id: i.id, ref: where(i.id), kind: i.meta.kind, trigger: s(i.meta, 'trigger') === 'true', cluster: s(i.meta, 'cluster') ?? null,
       recall: list(i.meta, 'recall').map((id) => ({ id, ref: where(id) })),

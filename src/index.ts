@@ -3,3 +3,4 @@
 export { handler } from './resolvers';
 export { findRelatedAction, followupDebtAction, linkRelatedAction, escalateAction } from './actions';
 export { onIssueEvent, onPageEvent, indexWorker, dailySweep, onLifecycle } from './triggers';
+export { glanceStatus } from './glance';

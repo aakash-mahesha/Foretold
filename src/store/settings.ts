@@ -14,6 +14,8 @@ export interface Settings {
   resolvedFieldName?: string;
   /** Canonical service/resource names and their aliases. Unknown Jira components count as services anyway. */
   entities: MatchConfig['entities'];
+  /** Show the issue badge (glance). It loads on every issue view, so it can be switched off on its own. Default on. */
+  badgeEnabled?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = { jiraProjects: [], confluenceSpaces: [], entities: {} };
@@ -43,6 +45,7 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
   const arr = (v: any) => Array.isArray(v) && v.every((x) => typeof x === 'string');
   if (input.jiraProjects !== undefined && !arr(input.jiraProjects)) return { ok: false, error: 'jiraProjects must be a list of project keys.' };
   if (input.confluenceSpaces !== undefined && !arr(input.confluenceSpaces)) return { ok: false, error: 'confluenceSpaces must be a list of space keys.' };
+  if (input.badgeEnabled !== undefined && typeof input.badgeEnabled !== 'boolean') return { ok: false, error: 'badgeEnabled must be true or false.' };
   const entities: Settings['entities'] = {};
   for (const [name, e] of Object.entries<any>(input.entities ?? {})) {
     if (!e || (e.kind !== 'service' && e.kind !== 'resource')) return { ok: false, error: `entities.${name}.kind must be "service" or "resource".` };
@@ -57,6 +60,7 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
       occurredFieldName: typeof input.occurredFieldName === 'string' && input.occurredFieldName ? input.occurredFieldName : undefined,
       resolvedFieldName: typeof input.resolvedFieldName === 'string' && input.resolvedFieldName ? input.resolvedFieldName : undefined,
       entities,
+      badgeEnabled: input.badgeEnabled === false ? false : undefined,
     },
   };
 }
