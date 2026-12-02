@@ -10,6 +10,7 @@ import type { Doc } from '../core/doc';
 import type { Features } from '../core/features';
 import { indexTerms } from '../core/features';
 import type { IndexReader, IndexStats, Stored } from '../core/match';
+import type { BadgeData, RefRole } from '../core/badge';
 
 let schemaReady: Promise<void> | undefined;
 
@@ -39,6 +40,20 @@ export function ensureSchema(): Promise<void> {
         action VARCHAR(64) NOT NULL,
         target VARCHAR(96) NOT NULL,
         detail MEDIUMTEXT NOT NULL)`)
+    .enqueue('v004_badge', `CREATE TABLE IF NOT EXISTS badge (
+        issue_id VARCHAR(96) NOT NULL PRIMARY KEY,
+        mode VARCHAR(16) NOT NULL,
+        project VARCHAR(64) NOT NULL,
+        created_at VARCHAR(32) NOT NULL,
+        due_date VARCHAR(16),
+        flag TINYINT NOT NULL,
+        computed_at VARCHAR(32) NOT NULL)`)
+    .enqueue('v005_badge_ref', `CREATE TABLE IF NOT EXISTS badge_ref (
+        issue_id VARCHAR(96) NOT NULL,
+        ref_id VARCHAR(96) NOT NULL,
+        role VARCHAR(16) NOT NULL,
+        PRIMARY KEY (issue_id, ref_id, role),
+        KEY badge_ref_ref (ref_id))`)
     .run()
     .then(() => undefined)
     .catch((e) => { schemaReady = undefined; throw e; });
@@ -120,6 +135,101 @@ export class SqlIndex implements IndexReader {
     return Object.fromEntries(r.rows.map((x) => [x.kind, Number(x.c)]));
   }
 }
+
+// ---------- badge (precomputed per ticket; read on every issue view) ----------
+
+export interface BadgeRow {
+  data: BadgeData;
+  flag: boolean;
+  /** Current index status of every referenced doc (missing = deleted from the index). */
+  status: Record<string, Doc['status']>;
+}
+
+export const badgeStore = {
+  /** One indexed read of the badge row and its references, with each reference's current status. */
+  async read(issueId: string): Promise<BadgeRow | undefined> {
+    await ensureSchema();
+    const b = await sql.prepare<{ mode: string; created_at: string; due_date: string | null; flag: number }>(
+      'SELECT mode, created_at, due_date, flag FROM badge WHERE issue_id = ?').bindParams(issueId).execute();
+    const row = b.rows[0];
+    if (!row) return undefined;
+    const r = await sql.prepare<{ ref_id: string; role: string; status: string | null }>(
+      'SELECT r.ref_id, r.role, d.status FROM badge_ref r LEFT JOIN doc d ON d.id = r.ref_id WHERE r.issue_id = ?').bindParams(issueId).execute();
+    const status: Record<string, Doc['status']> = {};
+    for (const x of r.rows) if (x.status) status[x.ref_id] = x.status as Doc['status'];
+    return {
+      data: { issueId, mode: row.mode as BadgeData['mode'], createdAt: row.created_at, dueDate: row.due_date ?? undefined, refs: r.rows.map((x) => ({ id: x.ref_id, role: x.role as RefRole })) },
+      flag: !!Number(row.flag),
+      status,
+    };
+  },
+
+  /** Current status of docs (missing = not in the index). */
+  async statuses(ids: string[]): Promise<Record<string, Doc['status']>> {
+    await ensureSchema();
+    const out: Record<string, Doc['status']> = {};
+    for (const part of chunk([...new Set(ids)], 200)) {
+      const r = await sql.prepare<{ id: string; status: string }>(`SELECT id, status FROM doc WHERE id IN (${placeholders(part.length)})`).bindParams(...part).execute();
+      for (const x of r.rows) out[x.id] = x.status as Doc['status'];
+    }
+    return out;
+  },
+
+  async flagOf(issueId: string): Promise<boolean | undefined> {
+    await ensureSchema();
+    const r = await sql.prepare<{ flag: number }>('SELECT flag FROM badge WHERE issue_id = ?').bindParams(issueId).execute();
+    return r.rows[0] ? !!Number(r.rows[0].flag) : undefined;
+  },
+
+  async write(b: BadgeData, project: string, flag: boolean): Promise<void> {
+    await ensureSchema();
+    await sql.prepare(`INSERT INTO badge (issue_id, mode, project, created_at, due_date, flag, computed_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE mode = VALUES(mode), project = VALUES(project), created_at = VALUES(created_at), due_date = VALUES(due_date), flag = VALUES(flag), computed_at = VALUES(computed_at)`)
+      .bindParams(b.issueId, b.mode, project.slice(0, 64), b.createdAt, b.dueDate ?? null, flag ? 1 : 0, new Date().toISOString()).execute();
+    await sql.prepare('DELETE FROM badge_ref WHERE issue_id = ?').bindParams(b.issueId).execute();
+    const refs = [...new Map(b.refs.map((r) => [`${r.id}|${r.role}`, r])).values()];
+    for (const part of chunk(refs, 200)) {
+      await sql.prepare(`INSERT IGNORE INTO badge_ref (issue_id, ref_id, role) VALUES ${part.map(() => '(?, ?, ?)').join(',')}`)
+        .bindParams(...part.flatMap((r) => [b.issueId, r.id, r.role])).execute();
+    }
+  },
+
+  async setFlag(issueId: string, flag: boolean): Promise<void> {
+    await ensureSchema();
+    await sql.prepare('UPDATE badge SET flag = ? WHERE issue_id = ?').bindParams(flag ? 1 : 0, issueId).execute();
+  },
+
+  async remove(issueId: string): Promise<void> {
+    await ensureSchema();
+    await sql.prepare('DELETE FROM badge_ref WHERE issue_id = ?').bindParams(issueId).execute();
+    await sql.prepare('DELETE FROM badge WHERE issue_id = ?').bindParams(issueId).execute();
+  },
+
+  /** Badges that count any of these docs (as a repeat, a promise or a source): they must be recomputed when those change. */
+  async referencing(ids: string[]): Promise<string[]> {
+    await ensureSchema();
+    if (!ids.length) return [];
+    const r = await sql.prepare<{ issue_id: string }>(`SELECT DISTINCT issue_id FROM badge_ref WHERE ref_id IN (${placeholders(ids.length)}) AND role <> 'self' LIMIT 200`)
+      .bindParams(...ids).execute();
+    return r.rows.map((x) => x.issue_id);
+  },
+
+  /** Tickets that can carry a badge (incidents and promises), a page at a time, for the sweep. */
+  async eligible(after: string, limit: number): Promise<string[]> {
+    await ensureSchema();
+    const r = await sql.prepare<{ id: string }>(`SELECT id FROM doc WHERE kind IN ('incident', 'action') AND id > ? ORDER BY id LIMIT ${Math.max(1, Math.min(limit, 200)) | 0}`)
+      .bindParams(after).execute();
+    return r.rows.map((x) => x.id);
+  },
+
+  /** Tickets whose glance is currently shown (used when the admin switches the badge off or on). */
+  async flagged(after: string, limit: number): Promise<string[]> {
+    await ensureSchema();
+    const r = await sql.prepare<{ issue_id: string }>(`SELECT issue_id FROM badge WHERE flag = 1 AND issue_id > ? ORDER BY issue_id LIMIT ${Math.max(1, Math.min(limit, 200)) | 0}`)
+      .bindParams(after).execute();
+    return r.rows.map((x) => x.issue_id);
+  },
+};
 
 export async function audit(accountId: string, action: string, target: string, detail: unknown): Promise<void> {
   await ensureSchema();
