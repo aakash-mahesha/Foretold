@@ -5,6 +5,7 @@
 //   posting  (term, doc_id) for every index term of a document (words, technical terms, shingles, entities, mentions)
 //   audit    every write the app performs on behalf of a user
 
+import { createHash } from 'node:crypto';
 import { sql, migrationRunner } from '@forge/sql';
 import type { Doc } from '../core/doc';
 import type { Features } from '../core/features';
@@ -54,12 +55,16 @@ export function ensureSchema(): Promise<void> {
         role VARCHAR(16) NOT NULL,
         PRIMARY KEY (issue_id, ref_id, role),
         KEY badge_ref_ref (ref_id))`)
+    // Fingerprints of the stored Doc and Features: a save with identical content writes nothing.
+    .enqueue('v006_doc_fp', 'ALTER TABLE doc ADD COLUMN doc_fp CHAR(40) NULL')
+    .enqueue('v007_feat_fp', 'ALTER TABLE doc ADD COLUMN feat_fp CHAR(40) NULL')
     .run()
     .then(() => undefined)
     .catch((e) => { schemaReady = undefined; throw e; });
   return schemaReady;
 }
 
+const fingerprint = (s: string) => createHash('sha1').update(s).digest('hex');
 const chunk = <T>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 const placeholders = (n: number) => Array(n).fill('?').join(',');
 
@@ -101,19 +106,31 @@ export class SqlIndex implements IndexReader {
     return out;
   }
 
-  async upsert(doc: Doc, f: Features): Promise<void> {
+  /**
+   * Saves a document. Writes only what changed: nothing when the content is identical (one small read),
+   * only the doc row when just its metadata changed (status, assignee, ...), and the posting rows
+   * (hundreds per document) only when its index terms changed. Returns whether anything was written.
+   */
+  async upsert(doc: Doc, f: Features): Promise<boolean> {
     await ensureSchema();
-    await sql.prepare(`INSERT INTO doc (id, kind, status, container, occurred_at, wlen, tlen, slen, doc_json, features_json, indexed_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    const docJson = JSON.stringify(doc), featJson = JSON.stringify(f);
+    const docFp = fingerprint(docJson), featFp = fingerprint(featJson);
+    const cur = (await sql.prepare<{ doc_fp: string | null; feat_fp: string | null }>('SELECT doc_fp, feat_fp FROM doc WHERE id = ?').bindParams(doc.id).execute()).rows[0];
+    if (cur && cur.doc_fp === docFp && cur.feat_fp === featFp) return false;
+    await sql.prepare(`INSERT INTO doc (id, kind, status, container, occurred_at, wlen, tlen, slen, doc_json, features_json, indexed_at, doc_fp, feat_fp)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE kind = VALUES(kind), status = VALUES(status), container = VALUES(container), occurred_at = VALUES(occurred_at),
-          wlen = VALUES(wlen), tlen = VALUES(tlen), slen = VALUES(slen), doc_json = VALUES(doc_json), features_json = VALUES(features_json), indexed_at = VALUES(indexed_at)`)
-      .bindParams(doc.id, doc.kind, doc.status, doc.container.slice(0, 64), doc.occurredAt, Object.keys(f.w).length, f.t.length, f.s.length, JSON.stringify(doc), JSON.stringify(f), new Date().toISOString())
+          wlen = VALUES(wlen), tlen = VALUES(tlen), slen = VALUES(slen), doc_json = VALUES(doc_json), features_json = VALUES(features_json), indexed_at = VALUES(indexed_at),
+          doc_fp = VALUES(doc_fp), feat_fp = VALUES(feat_fp)`)
+      .bindParams(doc.id, doc.kind, doc.status, doc.container.slice(0, 64), doc.occurredAt, Object.keys(f.w).length, f.t.length, f.s.length, docJson, featJson, new Date().toISOString(), docFp, featFp)
       .execute();
-    await sql.prepare('DELETE FROM posting WHERE doc_id = ?').bindParams(doc.id).execute();
+    if (cur && cur.feat_fp === featFp) return true; // same index terms: the posting rows are already right
+    if (cur) await sql.prepare('DELETE FROM posting WHERE doc_id = ?').bindParams(doc.id).execute();
     const terms = [...new Set(indexTerms(f).map((t) => t.slice(0, 255)))];
     for (const part of chunk(terms, 300)) {
       await sql.prepare(`INSERT IGNORE INTO posting (term, doc_id) VALUES ${part.map(() => '(?, ?)').join(',')}`).bindParams(...part.flatMap((t) => [t, doc.id])).execute();
     }
+    return true;
   }
 
   async remove(id: string): Promise<void> {
@@ -181,17 +198,32 @@ export const badgeStore = {
     return r.rows[0] ? !!Number(r.rows[0].flag) : undefined;
   },
 
-  async write(b: BadgeData, project: string, flag: boolean): Promise<void> {
+  /** Saves a badge, writing only what changed (two small reads when nothing did). Returns whether anything was written. */
+  async write(b: BadgeData, project: string, flag: boolean): Promise<boolean> {
     await ensureSchema();
-    await sql.prepare(`INSERT INTO badge (issue_id, mode, project, created_at, due_date, flag, computed_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE mode = VALUES(mode), project = VALUES(project), created_at = VALUES(created_at), due_date = VALUES(due_date), flag = VALUES(flag), computed_at = VALUES(computed_at)`)
-      .bindParams(b.issueId, b.mode, project.slice(0, 64), b.createdAt, b.dueDate ?? null, flag ? 1 : 0, new Date().toISOString()).execute();
-    await sql.prepare('DELETE FROM badge_ref WHERE issue_id = ?').bindParams(b.issueId).execute();
+    const proj = project.slice(0, 64), due = b.dueDate ?? null;
     const refs = [...new Map(b.refs.map((r) => [`${r.id}|${r.role}`, r])).values()];
+    const [head, oldRefs] = await Promise.all([
+      sql.prepare<{ mode: string; project: string; created_at: string; due_date: string | null; flag: number }>(
+        'SELECT mode, project, created_at, due_date, flag FROM badge WHERE issue_id = ?').bindParams(b.issueId).execute().then((r) => r.rows[0]),
+      sql.prepare<{ ref_id: string; role: string }>('SELECT ref_id, role FROM badge_ref WHERE issue_id = ?').bindParams(b.issueId).execute().then((r) => r.rows),
+    ]);
+    const sameHead = !!head && head.mode === b.mode && head.project === proj && head.created_at === b.createdAt && (head.due_date ?? null) === due && !!Number(head.flag) === flag;
+    const refKeys = (xs: { id: string; role: string }[]) => xs.map((r) => `${r.id}|${r.role}`).sort().join('\n');
+    const sameRefs = refKeys(oldRefs.map((r) => ({ id: r.ref_id, role: r.role }))) === refKeys(refs);
+    if (sameHead && sameRefs) return false;
+    if (!sameHead) {
+      await sql.prepare(`INSERT INTO badge (issue_id, mode, project, created_at, due_date, flag, computed_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON DUPLICATE KEY UPDATE mode = VALUES(mode), project = VALUES(project), created_at = VALUES(created_at), due_date = VALUES(due_date), flag = VALUES(flag), computed_at = VALUES(computed_at)`)
+        .bindParams(b.issueId, b.mode, proj, b.createdAt, due, flag ? 1 : 0, new Date().toISOString()).execute();
+    }
+    if (sameRefs) return true;
+    if (oldRefs.length) await sql.prepare('DELETE FROM badge_ref WHERE issue_id = ?').bindParams(b.issueId).execute();
     for (const part of chunk(refs, 200)) {
       await sql.prepare(`INSERT IGNORE INTO badge_ref (issue_id, ref_id, role) VALUES ${part.map(() => '(?, ?, ?)').join(',')}`)
         .bindParams(...part.flatMap((r) => [b.issueId, r.id, r.role])).execute();
     }
+    return true;
   },
 
   async setFlag(issueId: string, flag: boolean): Promise<void> {
