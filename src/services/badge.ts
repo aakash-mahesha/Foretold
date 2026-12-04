@@ -1,6 +1,6 @@
 // The issue badge (glance), server side.
 //
-//   compute  in the background (triggers, queue, sweep): run the match once, store which earlier repeats,
+//   compute  in the queue, after an admin-started crawl or settings change: run the match once, store which earlier repeats,
 //            promises and source incidents the badge counts, and set or remove the issue property that makes
 //            the glance appear at all (its display condition). No property = no glance = silence.
 //   read     on every issue view: one indexed read of that stored row, the current status of what it counts,
@@ -36,7 +36,9 @@ async function syncProperty(issueKey: string, show: boolean): Promise<void> {
 
 /** Remove a ticket's badge and hide its glance. */
 export async function clearBadge(issueId: string): Promise<void> {
-  if (await badgeStore.flagOf(issueId).catch(() => undefined)) await syncProperty(keyOf(issueId), false).catch((e) => console.warn(`deja-vu: could not hide glance on ${issueId}`, e));
+  const flag = await badgeStore.flagOf(issueId).catch(() => false);
+  if (flag === undefined) return; // no badge stored: nothing to delete
+  if (flag) await syncProperty(keyOf(issueId), false).catch((e) => console.warn(`deja-vu: could not hide glance on ${issueId}`, e));
   await badgeStore.remove(issueId);
 }
 

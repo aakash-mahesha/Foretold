@@ -1,5 +1,6 @@
-// Event handlers: product events keep the index fresh, the queue consumer runs crawls,
-// the daily sweep catches anything missed, the lifecycle trigger prepares storage.
+// Event handlers. Only indexWorker (the queue consumer) is wired in manifest.yml; it runs crawls and badge
+// passes that an admin starts. onIssueEvent, onPageEvent, dailySweep and onLifecycle are kept but NOT wired:
+// they caused the costly background SQL writes.
 
 import { kvs } from '@forge/kvs';
 import { SqlIndex, badgeStore, ensureSchema } from './store/sql';

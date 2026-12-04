@@ -135,6 +135,13 @@ modules:
           required: false
           description: Set to true only after the user explicitly agreed to the preview.
 
+  # Runs only when an admin asks for it ("Index everything", saving settings, the badge switch).
+  # No product-event triggers and no scheduled sweep: those were the costly background SQL writes.
+  consumer:
+    - key: index-consumer
+      queue: deja-vu-index
+      function: index-worker-fn
+
   sql:
     - key: main
       engine: mysql
@@ -152,6 +159,9 @@ modules:
       handler: index.escalateAction
     - key: glance-status-fn
       handler: index.glanceStatus
+    - key: index-worker-fn
+      handler: index.indexWorker
+      timeoutSeconds: 900
 
 resources:
   - key: panel

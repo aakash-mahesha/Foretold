@@ -149,8 +149,8 @@ export async function runCrawl(job: CrawlJob): Promise<void> {
   }
 
   console.info(`deja-vu: ${job.mode} crawl finished: ${counts.issues} issues, ${counts.pages} pages, ${counts.errors} errors${lastError ? ` (last: ${lastError})` : ''}`);
-  // Badges are precomputed from the finished index: after a full crawl, and daily after the sweep (the backstop
-  // for anything a trigger missed). Runs as its own resumable queue job.
+  // Badges are precomputed from the finished index, once per crawl (crawls run only when an admin starts one).
+  // Runs as its own resumable queue job; badges that did not change are not rewritten.
   await queueBadges({}).catch((e) => console.warn('deja-vu: could not queue the badge pass', e));
   const st = await getStatus();
   await setStatus({ ...st, state: counts.errors && !counts.issues && !counts.pages ? 'failed' : 'idle', finishedAt: new Date().toISOString(), issues: counts.issues, pages: counts.pages, errors: counts.errors, lastError: lastError ?? st.lastError });
