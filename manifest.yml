@@ -135,6 +135,25 @@ modules:
           required: false
           description: Set to true only after the user explicitly agreed to the preview.
 
+  # Lean freshness: product events re-index one item. Unchanged items cost one small read (fingerprint),
+  # out-of-scope projects/spaces cost nothing (checked before any SQL), and the app's own writes
+  # (badge property, comments, links) never re-trigger it (ignoreSelf). No scheduled sweep, no crawl on install.
+  trigger:
+    - key: issue-events
+      function: issue-event-fn
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+        - avi:jira:deleted:issue
+      filter:
+        ignoreSelf: true
+    - key: page-events
+      function: page-event-fn
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+      # (ignoreSelf exists only for Jira events; the app never writes Confluence pages, so nothing loops.)
+
   # Runs only when an admin asks for it ("Index everything", saving settings, the badge switch).
   # No product-event triggers and no scheduled sweep: those were the costly background SQL writes.
   consumer:
@@ -162,6 +181,10 @@ modules:
     - key: index-worker-fn
       handler: index.indexWorker
       timeoutSeconds: 900
+    - key: issue-event-fn
+      handler: index.onIssueEvent
+    - key: page-event-fn
+      handler: index.onPageEvent
 
 resources:
   - key: panel
@@ -186,6 +209,10 @@ permissions:
     - storage:app
 
 app:
+  rovo:
+    tag: dejavu
+    description: Finds earlier incidents, promises and decisions related to the work in front of you.
+    keywords: [incidents, postmortems, history]
   runtime:
     name: nodejs24.x
     memoryMB: 512

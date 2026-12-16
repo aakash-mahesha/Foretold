@@ -58,6 +58,10 @@ export function ensureSchema(): Promise<void> {
     // Fingerprints of the stored Doc and Features: a save with identical content writes nothing.
     .enqueue('v006_doc_fp', 'ALTER TABLE doc ADD COLUMN doc_fp CHAR(40) NULL')
     .enqueue('v007_feat_fp', 'ALTER TABLE doc ADD COLUMN feat_fp CHAR(40) NULL')
+    // Backfill: rows indexed before fingerprints existed hold exactly the JSON that upsert hashes (sha1 hex of the
+    // UTF-8 text), so one statement fingerprints them and the next crawl skips every unchanged document instead
+    // of rewriting all its posting rows.
+    .enqueue('v008_fp_backfill', 'UPDATE doc SET doc_fp = SHA1(doc_json), feat_fp = SHA1(features_json) WHERE doc_fp IS NULL')
     .run()
     .then(() => undefined)
     .catch((e) => { schemaReady = undefined; throw e; });
