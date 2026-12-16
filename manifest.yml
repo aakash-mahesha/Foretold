@@ -35,13 +35,14 @@ modules:
   rovo:agent:
     - key: deja-vu-agent
       name: Déjà Vu
-      description: Finds earlier occurrences of the same problem, how they were fixed, open follow-up debt, and the documents to read first.
+      description: Explains a problem's history - how often it came back, why earlier fixes did not stick, which decision is involved - and what to do now.
       prompt: resource:agent-prompt;prompt.md
       conversationStarters:
-        - Has this happened before?
+        - Has this happened before, and why does it keep coming back?
+        - What should we do about this now?
         - What follow-up debt does checkout-api have?
-        - What should I read before working on this?
       actions:
+        - get-evidence
         - find-related
         - get-followup-debt
         - link-related
@@ -51,10 +52,32 @@ modules:
     - key: deja-vu-mcp
       name: Déjà Vu
       tools:
+        - get-evidence
         - find-related
         - get-followup-debt
 
   action:
+    - key: get-evidence
+      name: Get history evidence
+      function: get-evidence-fn
+      actionVerb: GET
+      description: Evidence for an issue, page or problem - recurrence pattern, past fixes and how soon they failed, open promises, decisions, runbooks, lookalikes and next steps. Use it to explain why a problem keeps coming back.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: Jira issue key such as OPS-51. Leave empty to use the issue being viewed.
+        pageId:
+          title: Confluence page id
+          type: string
+          required: false
+          description: Numeric id of a Confluence page. Leave empty to use the page being viewed.
+        description:
+          title: Problem description
+          type: string
+          required: false
+          description: Free-text description or pasted error lines, used when there is no issue or page.
     - key: find-related
       name: Find related history
       function: find-related-fn
@@ -168,6 +191,8 @@ modules:
   function:
     - key: resolver
       handler: index.handler
+    - key: get-evidence-fn
+      handler: index.getEvidenceAction
     - key: find-related-fn
       handler: index.findRelatedAction
     - key: followup-debt-fn
