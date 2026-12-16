@@ -82,6 +82,7 @@ export interface Hit {
   signals: { lex: number; sig: number; tech: number; ent: number; link: number };
   reasons: Reason[];
   resolution?: string;
+  resolvedAt?: string;
   assignee?: Doc['assignee'];
   services: string[];
 }
@@ -195,7 +196,7 @@ function hitOf(d: Stored, scored: ReturnType<typeof scorePair>): Hit {
   return {
     id: d.doc.id, key: d.doc.key, title: d.doc.title, url: d.doc.url, kind: d.doc.kind, subkind: d.doc.subkind,
     status: d.doc.status, statusText: d.doc.statusText, occurredAt: d.doc.occurredAt, score: r2(scored.score),
-    signals: scored.signals, reasons: scored.reasons, resolution: d.doc.resolution, assignee: d.doc.assignee, services: d.doc.services,
+    signals: scored.signals, reasons: scored.reasons, resolution: d.doc.resolution, resolvedAt: d.doc.resolvedAt, assignee: d.doc.assignee, services: d.doc.services,
   };
 }
 
