@@ -8,11 +8,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Limits. Starting values are the targets from docs/AGENT_PLAN.md.
-// TODO: set these to the scores main gets today (ask Aakash), so CI only fails when a change makes things worse.
+// Limits: today's scores on main (2026-12-16: precision 1.00, recall 0.813, labelled recall 0.835) minus a
+// small margin, so CI fails only when a change makes matching worse. Raise them when the scores improve.
 const MIN = {
-  repeatPrecision: 0.9, // when it says "seen before", how often it is right
-  repeatRecall: 0.85, // how many of the real repeats it finds
+  repeatPrecision: 0.95, // when it says "seen before", how often it is right
+  repeatRecall: 0.8, // how many of the real repeats it finds
+  labelledRecall: 0.82, // how many of the labelled older items (repeats, decisions, postmortems) it finds
 };
 const MAX = {
   decoysAsRepeats: 0, // look-alike incidents wrongly called repeats
