@@ -1,11 +1,13 @@
-// Event handlers. Only indexWorker (the queue consumer) is wired in manifest.yml; it runs crawls and badge
-// passes that an admin starts. onIssueEvent, onPageEvent, dailySweep and onLifecycle are kept but NOT wired:
-// they caused the costly background SQL writes.
+// Event handlers.
+//   onIssueEvent / onPageEvent  lean freshness (wired with ignoreSelf): re-index one item; stop after one small
+//                               read when nothing changed; badge work only when something was written.
+//   indexWorker                 queue consumer for crawls and badge passes an admin starts.
+//   dailySweep / onLifecycle    kept but NOT wired: the sweep and install crawls caused the costly background SQL writes.
 
 import { kvs } from '@forge/kvs';
 import { SqlIndex, badgeStore, ensureSchema } from './store/sql';
 import { affectedBadges, clearBadge, computeBadge, isBadgeJob, queueBadges, runBadgeJob } from './services/badge';
-import { ensureIndexed, indexIssue, indexPage, runCrawl, startCrawl } from './ingest/indexer';
+import { indexIssue, indexPage, runCrawl, startCrawl } from './ingest/indexer';
 import type { CrawlJob } from './ingest/indexer';
 import { getSettings, getStatus } from './store/settings';
 
@@ -31,10 +33,11 @@ export async function onIssueEvent(event: any): Promise<void> {
       console.info(`deja-vu: removed ${key}`);
       return;
     }
-    const state = await ensureIndexed();
-    const indexed = await indexIssue(String(key));
-    if (!indexed) { await clearBadge(id).catch(() => undefined); return; } // out of scope now: no badge
-    if (state !== 'ready') return;
+    // No crawl is ever started from an event (that was a cost source); an empty index just gets this one item.
+    const outcome = await indexIssue(String(key));
+    if (outcome === 'out-of-scope') { await clearBadge(id).catch(() => undefined); return; } // no badge outside scope
+    if (outcome === 'unchanged') { console.info(`deja-vu: ${key} unchanged, skipped`); return; } // one small read, done
+    console.info(`deja-vu: ${key} re-indexed`);
     const res = await computeBadge(id).catch((e) => { console.error(`deja-vu: badge ${key} failed`, e); return undefined; });
     const [stored] = await new SqlIndex().load([id]);
     if (stored) await queueBadges({ ids: (await affectedBadges(stored)).filter((x) => x !== id) });
@@ -53,7 +56,7 @@ export async function onIssueEvent(event: any): Promise<void> {
 export async function onPageEvent(event: any): Promise<void> {
   const id: string | undefined = event?.content?.id;
   if (!id) return;
-  try { await ensureIndexed(); await indexPage(String(id), event?.content?.space?.key); }
+  try { const outcome = await indexPage(String(id), event?.content?.space?.key); if (outcome === 'written') console.info(`deja-vu: indexed page ${id}`); }
   catch (e) { console.error(`index page ${id} failed`, e); }
 }
 

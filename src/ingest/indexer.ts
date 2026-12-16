@@ -37,21 +37,23 @@ function inScope(settings: Settings, projectKey: string): boolean {
   return !settings.jiraProjects.length || settings.jiraProjects.includes(projectKey);
 }
 
-export async function indexIssue(key: string): Promise<boolean> {
+/** Result of indexing one item: not in the configured scope, identical to what is stored, or written. */
+export type IndexOutcome = 'out-of-scope' | 'unchanged' | 'written';
+
+/** Scope is checked from settings (KVS) before any REST call or SQL, so out-of-scope events cost no SQL. */
+export async function indexIssue(key: string): Promise<IndexOutcome> {
   const { settings } = await matchConfig();
-  if (!inScope(settings, key.split('-')[0])) return false;
+  if (!inScope(settings, key.split('-')[0])) return 'out-of-scope';
   const s = await mapIssue(key);
-  await index.upsert(s.doc, s.f);
-  return true;
+  return (await index.upsert(s.doc, s.f)) ? 'written' : 'unchanged';
 }
 
-export async function indexPage(id: string, spaceKey?: string): Promise<boolean> {
+export async function indexPage(id: string, spaceKey?: string): Promise<IndexOutcome> {
   const { settings } = await matchConfig();
-  if (spaceKey && !settings.confluenceSpaces.includes(spaceKey)) return false;
+  if (spaceKey && !settings.confluenceSpaces.includes(spaceKey)) return 'out-of-scope';
   const s = await mapPage(id);
-  if (!settings.confluenceSpaces.includes(s.doc.container)) return false;
-  await index.upsert(s.doc, s.f);
-  return true;
+  if (!settings.confluenceSpaces.includes(s.doc.container)) return 'out-of-scope';
+  return (await index.upsert(s.doc, s.f)) ? 'written' : 'unchanged';
 }
 
 // ---------- crawls (run in the queue consumer, up to 900 s, resumable) ----------
