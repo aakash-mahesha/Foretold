@@ -39,3 +39,6 @@ PROGRESS.md
 docs/
 seed/SEED_PLAN.md
 eval/README.md
+
+# Archives (seed.zip contains seed/.state.json, which must never be committed)
+*.zip
