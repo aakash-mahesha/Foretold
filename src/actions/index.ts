@@ -4,6 +4,7 @@
 //   - the acting user comes from the invocation context, never from inputs.
 
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
+import { buildEvidence } from '../core/evidence';
 import { escalate, followupDebt, linkAsRelated, related } from '../services/related';
 
 interface ActionPayload {
@@ -47,6 +48,22 @@ export async function findRelatedAction(payload: ActionPayload, context?: Action
     const res = await related(issueKey ? { issueKey } : pageId ? { pageId } : { text }, 'user');
     return summarize(res);
   } catch (e: any) {
+    return { error: String(e?.message ?? e), hint: 'Ask for an issue key (like OPS-51), a Confluence page, or a short description of the problem.', user: who(context) ? 'known' : 'unknown' };
+  }
+}
+
+/** Evidence pack: the facts Rovo needs to explain the pattern, why fixes did not stick, and what to do now. */
+export async function getEvidenceAction(payload: ActionPayload, context?: ActionContext) {
+  const issueKey = str(payload.issueKey) ?? payload.context?.jira?.issueKey;
+  const pageId = str(payload.pageId) ?? payload.context?.confluence?.contentId;
+  const text = str(payload.description);
+  const started = Date.now();
+  try {
+    const pack = buildEvidence(await related(issueKey ? { issueKey } : pageId ? { pageId } : { text }, 'user'));
+    console.info(`deja-vu: get-evidence ${pack.subject.key}: ${pack.pattern ? `occurrence #${pack.pattern.occurrence}` : 'no repeat'}, ${pack.openPromises.length} open promises, ${pack.decisions.length} decisions, ${pack.suggestedActions.length} suggested actions (${Date.now() - started} ms)`);
+    return pack;
+  } catch (e: any) {
+    console.warn(`deja-vu: get-evidence failed for ${issueKey ?? pageId ?? 'description'}`, e);
     return { error: String(e?.message ?? e), hint: 'Ask for an issue key (like OPS-51), a Confluence page, or a short description of the problem.', user: who(context) ? 'known' : 'unknown' };
   }
 }
