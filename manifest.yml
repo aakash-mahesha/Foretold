@@ -8,6 +8,22 @@ modules:
       title: Déjà Vu
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
 
+  jira:issueGlance:
+    - key: deja-vu-glance
+      resource: glance
+      resolver:
+        function: resolver
+      render: native
+      title: Déjà Vu
+      label: History
+      # Shown only on tickets the background job marked (incidents with repeats or open promises, open promises).
+      displayConditions:
+        entityPropertyExists:
+          entity: issue
+          propertyKey: deja-vu-badge
+      dynamicProperties:
+        function: glance-status-fn
+
   jira:adminPage:
     - key: deja-vu-admin
       resource: admin
@@ -119,6 +135,13 @@ modules:
           required: false
           description: Set to true only after the user explicitly agreed to the preview.
 
+  # Runs only when an admin asks for it ("Index everything", saving settings, the badge switch).
+  # No product-event triggers and no scheduled sweep: those were the costly background SQL writes.
+  consumer:
+    - key: index-consumer
+      queue: deja-vu-index
+      function: index-worker-fn
+
   sql:
     - key: main
       engine: mysql
@@ -134,12 +157,19 @@ modules:
       handler: index.linkRelatedAction
     - key: escalate-fn
       handler: index.escalateAction
+    - key: glance-status-fn
+      handler: index.glanceStatus
+    - key: index-worker-fn
+      handler: index.indexWorker
+      timeoutSeconds: 900
 
 resources:
   - key: panel
     path: src/frontend/panel.tsx
   - key: admin
     path: src/frontend/admin.tsx
+  - key: glance
+    path: src/frontend/glance.tsx
   - key: agent-prompt
     path: src/agent
 
