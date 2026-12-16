@@ -61,7 +61,9 @@ export const jira = {
 
   /** Issue entity property, written as the app. Holds no data beyond a version: the glance's display condition only checks it exists. */
   async setProperty(key: string, property: string, value: unknown): Promise<void> {
-    await json(await api.asApp().requestJira(route`/rest/api/3/issue/${key}/properties/${property}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(value) }), `set ${property} on ${key}`);
+    // Jira answers 200/201 with an empty body here, so the response is checked, not parsed.
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/properties/${property}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(value) });
+    if (!res.ok) throw new Error(`set ${property} on ${key} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
   },
 
   async deleteProperty(key: string, property: string): Promise<void> {
