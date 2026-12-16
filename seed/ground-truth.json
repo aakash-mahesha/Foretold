@@ -1,5 +1,5 @@
 {
-  "note": "Seeded demo data. Ground truth for Déjà Vu matching: for each query item, which OLDER items should be surfaced (recall) and which look similar but must not match strongly (decoys).",
+  "note": "Seeded demo data. Ground truth for Déjà Vu matching: for each query item, which OLDER items should be surfaced (recall) and which look similar but must not match strongly (decoys). Promises: the incident each action item was promised for (scores the badge's open-promise count).",
   "generatedFrom": "seed/corpus/*.md",
   "clusters": {
     "C1": [
@@ -193,6 +193,103 @@
     {
       "id": "o-ratelimit-allowlist",
       "ref": "OPS-49"
+    }
+  ],
+  "promises": [
+    {
+      "id": "c1-ai-pgbouncer",
+      "ref": null,
+      "incident": "c1-inc-2"
+    },
+    {
+      "id": "c1-ai-tx",
+      "ref": null,
+      "incident": "c1-inc-2"
+    },
+    {
+      "id": "c1-ai-alert",
+      "ref": null,
+      "incident": "c1-inc-2"
+    },
+    {
+      "id": "c1-ai-hpa",
+      "ref": null,
+      "incident": "c1-inc-2"
+    },
+    {
+      "id": "c1-ai-runbook",
+      "ref": null,
+      "incident": "c1-inc-2"
+    },
+    {
+      "id": "c2-ai-split",
+      "ref": null,
+      "incident": "c2-inc-1"
+    },
+    {
+      "id": "c2-ai-ttl",
+      "ref": null,
+      "incident": "c2-inc-1"
+    },
+    {
+      "id": "c2-ai-runbook",
+      "ref": null,
+      "incident": "c2-inc-3"
+    },
+    {
+      "id": "c3-ai-async",
+      "ref": null,
+      "incident": "c3-inc-1"
+    },
+    {
+      "id": "c3-ai-alert",
+      "ref": null,
+      "incident": "c3-inc-1"
+    },
+    {
+      "id": "c3-ai-dedupe",
+      "ref": null,
+      "incident": "c3-inc-1"
+    },
+    {
+      "id": "c9-ai-automate",
+      "ref": null,
+      "incident": "c9-inc-1"
+    },
+    {
+      "id": "c9-ai-alert",
+      "ref": null,
+      "incident": "c9-inc-1"
+    },
+    {
+      "id": "c4-ai-dedupe",
+      "ref": null,
+      "incident": "c4-inc-1"
+    },
+    {
+      "id": "c4-ai-recon",
+      "ref": null,
+      "incident": "c4-inc-1"
+    },
+    {
+      "id": "c5-ai-lint",
+      "ref": null,
+      "incident": "c5-inc-2"
+    },
+    {
+      "id": "c6-ai-linter",
+      "ref": null,
+      "incident": "c6-inc-1"
+    },
+    {
+      "id": "c7-ai-prewarm",
+      "ref": null,
+      "incident": "c7-inc-1"
+    },
+    {
+      "id": "c7-ai-checklist",
+      "ref": null,
+      "incident": "c7-inc-1"
     }
   ],
   "queries": [

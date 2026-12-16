@@ -1,27 +1,44 @@
-// Event handlers: product events keep the index fresh, the queue consumer runs crawls,
-// the daily sweep catches anything missed, the lifecycle trigger prepares storage.
+// Event handlers. Only indexWorker (the queue consumer) is wired in manifest.yml; it runs crawls and badge
+// passes that an admin starts. onIssueEvent, onPageEvent, dailySweep and onLifecycle are kept but NOT wired:
+// they caused the costly background SQL writes.
 
 import { kvs } from '@forge/kvs';
-import { SqlIndex, ensureSchema } from './store/sql';
-import { related } from './services/related';
+import { SqlIndex, badgeStore, ensureSchema } from './store/sql';
+import { affectedBadges, clearBadge, computeBadge, isBadgeJob, queueBadges, runBadgeJob } from './services/badge';
 import { ensureIndexed, indexIssue, indexPage, runCrawl, startCrawl } from './ingest/indexer';
 import type { CrawlJob } from './ingest/indexer';
 import { getSettings, getStatus } from './store/settings';
 
 /**
  * avi:jira:created:issue / updated / deleted. The issue is re-read over REST (the payload shape is not relied on).
- * When an incident is created, its match is computed right away and kept, so repeat rates can be tracked over time.
+ * The ticket's own badge is recomputed right away (a new occurrence shows its count at once); badges it can affect
+ * (its incidents, and badges that count it) are recomputed in the queue. Closed promises need no recompute:
+ * the badge reads their current status from the index on every view.
+ * When an incident is created, its match is also kept, so repeat rates can be tracked over time.
  */
 export async function onIssueEvent(event: any): Promise<void> {
   const key: string | undefined = event?.issue?.key;
   if (!key) return;
+  const id = `jira:${key}`;
   try {
-    if (String(event?.eventType ?? '').includes('deleted')) { await new SqlIndex().remove(`jira:${key}`); console.info(`deja-vu: removed ${key}`); return; }
+    if (String(event?.eventType ?? '').includes('deleted')) {
+      const index = new SqlIndex();
+      const [stored] = await index.load([id]);
+      const affected = stored ? (await affectedBadges(stored)).filter((x) => x !== id) : [];
+      await badgeStore.remove(id);
+      await index.remove(id);
+      await queueBadges({ ids: affected });
+      console.info(`deja-vu: removed ${key}`);
+      return;
+    }
     const state = await ensureIndexed();
     const indexed = await indexIssue(String(key));
-    if (!indexed || state !== 'ready' || !String(event?.eventType ?? '').includes('created')) return;
-    const res = await related({ issueKey: key }, 'app');
-    if (res.query.kind !== 'incident') return;
+    if (!indexed) { await clearBadge(id).catch(() => undefined); return; } // out of scope now: no badge
+    if (state !== 'ready') return;
+    const res = await computeBadge(id).catch((e) => { console.error(`deja-vu: badge ${key} failed`, e); return undefined; });
+    const [stored] = await new SqlIndex().load([id]);
+    if (stored) await queueBadges({ ids: (await affectedBadges(stored)).filter((x) => x !== id) });
+    if (!res || !String(event?.eventType ?? '').includes('created')) return;
     const summary = {
       at: new Date().toISOString(), occurrence: res.recurrence.count, last90Days: res.recurrence.last90Days,
       repeats: res.recurrence.items.map((h) => h.key), openFollowUps: res.debt.map((d) => `${d.key} (${d.ageDays}d, ${d.assignee?.name ?? 'unassigned'})`),
@@ -40,10 +57,11 @@ export async function onPageEvent(event: any): Promise<void> {
   catch (e) { console.error(`index page ${id} failed`, e); }
 }
 
-/** Queue consumer: one crawl step (resumes itself when it runs out of time). */
+/** Queue consumer: one crawl step or one badge pass (both resume themselves when they run out of time). */
 export async function indexWorker(event: any): Promise<void> {
-  const job = (event?.body ?? event) as CrawlJob;
-  await runCrawl(job);
+  const job = event?.body ?? event;
+  if (isBadgeJob(job)) return runBadgeJob(job);
+  await runCrawl(job as CrawlJob);
 }
 
 /** Daily: re-index what changed in the last two days (events can be missed). */

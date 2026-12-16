@@ -14,6 +14,7 @@ import { extractFeatures } from '../src/core/features';
 import { MemoryIndex } from '../src/core/index-mem';
 import { findRelated } from '../src/core/match';
 import type { RelatedResult } from '../src/core/match';
+import { badgeFacts, badgeText, computeBadgeData } from '../src/core/badge';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -93,6 +94,14 @@ async function main() {
 
   let tp = 0, fp = 0, fn = 0, recallHit = 0, recallTotal = 0, decoyRec = 0, decoyTop = 0, decoyTotal = 0;
   const rows: any[] = [];
+
+  // Badge: scored on exactly what it would store and show (same computeBadgeData as the app).
+  const statusById = new Map(all.map((s) => [s.doc.id, s.doc.status]));
+  const statusOf = (id: string) => statusById.get(id);
+  const promiseIncident = new Map<string, string>((truth.promises ?? []).map((p: any) => [p.id, p.incident]));
+  let bTp = 0, bFp = 0, pTp = 0, pFp = 0, pFn = 0;
+  const badgeRows: { qid: string; key: string; label: string; tone: string }[] = [];
+  const noteBadge = (qid: string, key: string, t?: { label: string; tone: string }) => { if (t) badgeRows.push({ qid, key, label: t.label, tone: t.tone }); };
   for (const qid of queryIds) {
     if (ONLY && qid !== ONLY) continue;
     const qdocId = siteIds(qid)[0];
@@ -107,6 +116,19 @@ async function main() {
     const gotRec = new Set(res.recurrence.items.map((h) => h.id));
     const qtp = [...gotRec].filter((x) => expectedRec.has(x)).length;
     tp += qtp; fp += gotRec.size - qtp; fn += [...expectedRec].filter((x) => !gotRec.has(x)).length;
+
+    // Badge counts: its repeats (must be the same set as above) and its open promises vs. the seeded promise labels.
+    const badge = await computeBadgeData(q, res, index);
+    if (badge?.mode === 'incident') {
+      const bRep = badge.refs.filter((r) => r.role === 'repeat').map((r) => r.id);
+      bTp += bRep.filter((x) => expectedRec.has(x)).length; bFp += bRep.filter((x) => !expectedRec.has(x)).length;
+      const rounds = new Set([qid, ...(cluster ? truth.clusters[cluster].map((x: any) => x.id).filter((x: string) => x !== qid && dateOf(x) && dateOf(x) < q.doc.occurredAt) : [])]);
+      const expectedP = new Set([...promiseIncident].filter(([, inc]) => rounds.has(inc)).flatMap(([p]) => siteIds(p)).filter((x) => statusOf(x) && statusOf(x) !== 'done'));
+      const gotP = badge.refs.filter((r) => r.role === 'promise' && statusOf(r.id) && statusOf(r.id) !== 'done').map((r) => r.id);
+      pTp += gotP.filter((x) => expectedP.has(x)).length; pFp += gotP.filter((x) => !expectedP.has(x)).length; pFn += [...expectedP].filter((x) => !gotP.includes(x)).length;
+      const facts = badgeFacts(badge, statusOf, () => true);
+      noteBadge(qid, q.doc.key, facts ? badgeText(facts) : undefined);
+    }
 
     // Recall of labelled older items anywhere in the answer; decoys must not be repeats or near the top.
     const shownIds = [...res.recurrence.items, ...res.debt, ...res.postmortems, ...res.background, ...res.related].map((h) => h.id);
@@ -132,6 +154,16 @@ async function main() {
     }
   }
 
+  // Promise tickets: the badge depends only on the ticket itself (status, due date), so just render it.
+  if (!ONLY) for (const p of truth.promises ?? []) {
+    const id = siteIds(p.id)[0];
+    const s = all.find((x) => x.doc.id === id);
+    if (!s) continue;
+    const badge = await computeBadgeData(s, undefined, index);
+    const facts = badge ? badgeFacts(badge, statusOf, () => true) : undefined;
+    noteBadge(p.id, s.doc.key, facts ? badgeText(facts) : undefined);
+  }
+
   const P = tp / Math.max(tp + fp, 1), Rr = tp / Math.max(tp + fn, 1);
   console.log('\nquery                    repeats      recall   decoys / false repeats / missed');
   for (const r of rows) if (r.missed.length || r.decoysShown.length || r.fps.length || VERBOSE) console.log(`${r.qid.padEnd(24)} ${r.rec.padEnd(12)} ${r.recall.padEnd(8)} ${[...r.decoysShown, ...r.fps.map((x: string) => `fp:${x}`), ...r.missed.map((x: string) => `miss:${x}`)].join(' ')}`);
@@ -140,7 +172,13 @@ async function main() {
     repeatPrecision: +P.toFixed(3), repeatRecall: +Rr.toFixed(3), repeatTP: tp, repeatFP: fp, repeatFN: fn,
     labelledRecall: +(recallHit / Math.max(recallTotal, 1)).toFixed(3), labelledFound: recallHit, labelledTotal: recallTotal,
     decoysAsRepeats: decoyRec, decoysInTop5Related: decoyTop, decoysTotal: decoyTotal,
+    badgeRepeatPrecision: +(bTp / Math.max(bTp + bFp, 1)).toFixed(3), badgeRepeatTP: bTp, badgeRepeatFP: bFp,
+    badgePromisePrecision: +(pTp / Math.max(pTp + pFp, 1)).toFixed(3), badgePromiseRecall: +(pTp / Math.max(pTp + pFn, 1)).toFixed(3),
+    badgePromiseTP: pTp, badgePromiseFP: pFp, badgePromiseFN: pFn,
+    badgesShown: badgeRows.length, longestBadgeLabel: Math.max(0, ...badgeRows.map((b) => b.label.length)),
   };
+  console.log('\nbadges (label as shown, then cut at 25 characters):');
+  for (const b of badgeRows) console.log(`  ${b.key.padEnd(9)} ${b.tone.padEnd(8)} ${b.label.padEnd(30)} | ${b.label.length > 25 ? b.label.slice(0, 24) + '…' : b.label}`);
   console.log('\n' + JSON.stringify(summary, null, 2));
   if (!ONLY) fs.writeFileSync(path.join(ROOT, 'eval', 'results.json'), JSON.stringify({ ranAt: new Date().toISOString(), summary, rows }, null, 2) + '\n');
 }

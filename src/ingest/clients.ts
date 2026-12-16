@@ -59,6 +59,16 @@ export const jira = {
     }), `link ${fromKey} to ${toKey}`);
   },
 
+  /** Issue entity property, written as the app. Holds no data beyond a version: the glance's display condition only checks it exists. */
+  async setProperty(key: string, property: string, value: unknown): Promise<void> {
+    await json(await api.asApp().requestJira(route`/rest/api/3/issue/${key}/properties/${property}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(value) }), `set ${property} on ${key}`);
+  },
+
+  async deleteProperty(key: string, property: string): Promise<void> {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/properties/${property}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) throw new Error(`delete ${property} on ${key} failed: ${res.status}`);
+  },
+
   async comment(key: string, adfBody: unknown, who: Who = 'user'): Promise<{ id: string }> {
     return json(await client(who).requestJira(route`/rest/api/3/issue/${key}/comment`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ body: adfBody }) }), `comment on ${key}`);
   },

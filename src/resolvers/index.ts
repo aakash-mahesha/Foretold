@@ -2,7 +2,9 @@
 
 import Resolver from '@forge/resolver';
 import { escalate, linkAsRelated, related } from '../services/related';
+import { badgeDetail, queueBadges } from '../services/badge';
 import { getSettings, getStatus, saveSettings, validateSettings } from '../store/settings';
+import type { Settings } from '../store/settings';
 import { SqlIndex, recentAudit } from '../store/sql';
 import { ensureIndexed, startCrawl } from '../ingest/indexer';
 import demoSettings from '../../seed/settings.json';
@@ -45,12 +47,29 @@ resolver.define('escalate', async ({ payload, context }) => {
   catch (e: any) { return { error: String(e?.message ?? e) }; }
 });
 
+/** Glance flyout: exactly what the badge counted for this viewer (same stored row, same permission filter). */
+resolver.define('getBadgeDetail', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return { detail: await badgeDetail(key) }; }
+  catch (e: any) { console.error('getBadgeDetail failed', e); return { error: String(e?.message ?? e) }; }
+});
+
 // ---------- admin page ----------
 
 resolver.define('adminStatus', async () => {
   const [settings, status, kinds, auditRows] = await Promise.all([getSettings(), getStatus(), index.countsByKind().catch(() => ({})), recentAudit(10).catch(() => [])]);
-  return { settings, status, kinds, audit: auditRows };
+  return { settings, status, kinds, audit: auditRows, badgeEnabled: settings.badgeEnabled !== false };
 });
+
+/** Saves settings; when the badge switch or the indexed projects change, shown glances are brought in line. */
+async function applySettings(next: Settings): Promise<void> {
+  const prev = await getSettings();
+  await saveSettings(next);
+  const wasOn = prev.badgeEnabled !== false, isOn = next.badgeEnabled !== false;
+  if (wasOn && !isOn) await queueBadges({ op: 'clear' });
+  else if ((!wasOn && isOn) || (isOn && prev.jiraProjects.join() !== next.jiraProjects.join())) await queueBadges({});
+}
 
 resolver.define('saveSettings', async ({ payload }) => {
   let parsed: unknown;
@@ -58,15 +77,23 @@ resolver.define('saveSettings', async ({ payload }) => {
   catch (e: any) { return { error: `Not valid JSON: ${e.message}` }; }
   const v = validateSettings(parsed);
   if (!v.ok) return { error: v.error };
-  await saveSettings(v.settings);
+  await applySettings(v.settings);
   return { ok: true, settings: v.settings };
+});
+
+/** Admin switch for the issue badge alone; the rest of the app stays on. */
+resolver.define('setBadgeEnabled', async ({ payload }) => {
+  const current = await getSettings();
+  const next: Settings = { ...current, badgeEnabled: payload?.enabled === false ? false : undefined };
+  await applySettings(next);
+  return { ok: true, badgeEnabled: next.badgeEnabled !== false, settings: next };
 });
 
 /** One click for a fresh demo site: the Fernway projects, space, date field and service aliases. */
 resolver.define('useDemoSettings', async () => {
   const v = validateSettings(demoSettings);
   if (!v.ok) return { error: v.error };
-  await saveSettings(v.settings);
+  await applySettings({ ...v.settings, badgeEnabled: (await getSettings()).badgeEnabled });
   return { ok: true, settings: v.settings };
 });
 

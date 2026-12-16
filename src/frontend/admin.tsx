@@ -9,6 +9,7 @@ interface AdminData {
   status: { state: string; mode?: string; startedAt?: string; finishedAt?: string; issues: number; pages: number; errors: number; lastError?: string };
   kinds: Record<string, number>;
   audit: { at: string; account_id: string; action: string; target: string }[];
+  badgeEnabled: boolean;
 }
 
 const App = () => {
@@ -38,6 +39,12 @@ const App = () => {
     setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: 'Indexing started in the background. Refresh in a minute to see progress.' });
     load();
   };
+  const toggleBadge = async () => {
+    const r = await call<{ ok?: boolean; error?: string; badgeEnabled?: boolean; settings?: unknown }>('setBadgeEnabled', { enabled: !data.badgeEnabled });
+    setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: r.badgeEnabled ? 'Issue badge turned on. Badges appear as the background pass reaches each ticket.' : 'Issue badge turned off. It disappears from every issue now; hidden glances are cleaned up in the background.' });
+    if (r.settings) setJson(JSON.stringify(r.settings, null, 2));
+    load();
+  };
 
   return (
     <Stack space="space.300">
@@ -53,6 +60,14 @@ const App = () => {
           <Button appearance="primary" onClick={() => reindex('full')}>Index everything</Button>
           <Button onClick={() => reindex('recent')}>Index recent changes</Button>
           <Button appearance="subtle" onClick={load}>Refresh</Button>
+        </Inline>
+      </Stack>
+
+      <Stack space="space.100">
+        <Heading size="small">Issue badge</Heading>
+        <Text>{`The "History" badge on incidents and promises (e.g. "Seen 4 times before") is ${data.badgeEnabled ? 'on' : 'off'}. It loads on every issue view; switching it off leaves the panel, Rovo agent and indexing running.`}</Text>
+        <Inline space="space.100">
+          <Button onClick={toggleBadge}>{data.badgeEnabled ? 'Turn badge off' : 'Turn badge on'}</Button>
         </Inline>
       </Stack>
 
