@@ -1,0 +1,86 @@
+# Runs on every pull request and on every push to main.
+# 1. typecheck  - always runs
+# 2. forge lint - needs secrets FORGE_EMAIL, FORGE_API_TOKEN
+# 3. eval       - needs secrets ATL_SITE, ATL_EMAIL, ATL_TOKEN, SEED_STATE_JSON
+# If a job's secrets are not set yet, it is skipped with a note (not failed).
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A new push to the same PR cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+
+  forge-lint:
+    runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+    steps:
+      - name: Skip if secrets are missing
+        if: env.FORGE_API_TOKEN == ''
+        run: echo "::notice::forge lint skipped - add FORGE_EMAIL and FORGE_API_TOKEN as repo secrets to turn it on."
+      - uses: actions/checkout@v4
+        if: env.FORGE_API_TOKEN != ''
+      - uses: actions/setup-node@v4
+        if: env.FORGE_API_TOKEN != ''
+        with:
+          node-version: 24
+          cache: npm
+      - if: env.FORGE_API_TOKEN != ''
+        run: npm ci
+      - if: env.FORGE_API_TOKEN != ''
+        run: npm install -g @forge/cli
+      - if: env.FORGE_API_TOKEN != ''
+        run: forge settings set usage-analytics false
+      - if: env.FORGE_API_TOKEN != ''
+        run: forge lint --non-interactive -e development
+
+  eval:
+    runs-on: ubuntu-latest
+    env:
+      ATL_SITE: ${{ secrets.ATL_SITE }}
+      ATL_EMAIL: ${{ secrets.ATL_EMAIL }}
+      ATL_TOKEN: ${{ secrets.ATL_TOKEN }}
+      SEED_STATE_JSON: ${{ secrets.SEED_STATE_JSON }}
+    steps:
+      - name: Skip if secrets are missing
+        if: env.ATL_TOKEN == '' || env.SEED_STATE_JSON == ''
+        run: echo "::notice::eval skipped - add ATL_SITE, ATL_EMAIL, ATL_TOKEN and SEED_STATE_JSON as repo secrets to turn it on."
+      - uses: actions/checkout@v4
+        if: env.ATL_TOKEN != '' && env.SEED_STATE_JSON != ''
+      - uses: actions/setup-node@v4
+        if: env.ATL_TOKEN != '' && env.SEED_STATE_JSON != ''
+        with:
+          node-version: 24
+          cache: npm
+      - if: env.ATL_TOKEN != '' && env.SEED_STATE_JSON != ''
+        run: npm ci
+      - name: Write seed/.state.json from the secret
+        if: env.ATL_TOKEN != '' && env.SEED_STATE_JSON != ''
+        run: printf '%s' "$SEED_STATE_JSON" > seed/.state.json
+      - if: env.ATL_TOKEN != '' && env.SEED_STATE_JSON != ''
+        run: npm run eval
+      - name: Check scores
+        if: env.ATL_TOKEN != '' && env.SEED_STATE_JSON != ''
+        run: node eval/check-scores.mjs
