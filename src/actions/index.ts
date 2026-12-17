@@ -5,9 +5,9 @@
 
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
 import { buildEvidence } from '../core/evidence';
-import { escalate, followupDebt, linkAsRelated, related } from '../services/related';
 import { respond } from '../services/cases';
 import { caseForViewer, triageBoard } from '../services/triage';
+import { escalate, fixDidNotStick, followupDebt, linkAsRelated, related } from '../services/related';
 
 interface ActionPayload {
   context?: { jira?: { issueKey?: string }; confluence?: { contentId?: string } };
@@ -61,8 +61,10 @@ export async function getEvidenceAction(payload: ActionPayload, context?: Action
   const text = str(payload.description);
   const started = Date.now();
   try {
-    const pack = buildEvidence(await related(issueKey ? { issueKey } : pageId ? { pageId } : { text }, 'user'));
-    console.info(`deja-vu: get-evidence ${pack.subject.key}: ${pack.pattern ? `occurrence #${pack.pattern.occurrence}` : 'no repeat'}, ${pack.openPromises.length} open promises, ${pack.decisions.length} decisions, ${pack.suggestedActions.length} suggested actions (${Date.now() - started} ms)`);
+    const res = await related(issueKey ? { issueKey } : pageId ? { pageId } : { text }, 'user');
+    const pack = buildEvidence(res);
+    pack.fixDidNotStick = await fixDidNotStick(res);
+    console.info(`deja-vu: get-evidence ${pack.subject.key}: ${pack.pattern ? `occurrence #${pack.pattern.occurrence}` : 'no repeat'}, ${pack.openPromises.length} open promises, ${pack.decisions.length} decisions, ${pack.fixDidNotStick.length} didn't-stick signals, ${pack.suggestedActions.length} suggested actions (${Date.now() - started} ms)`);
     return pack;
   } catch (e: any) {
     console.warn(`deja-vu: get-evidence failed for ${issueKey ?? pageId ?? 'description'}`, e);

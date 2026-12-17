@@ -88,6 +88,7 @@ due: 2026-02-06
 assignee: catalog
 reporter: catalog
 status: done
+resolved: 2026-02-04T16:00
 priority: Medium
 service: catalog-api
 labels: [postmortem-action, cache]
@@ -223,6 +224,7 @@ due: 2026-08-14
 assignee: catalog
 reporter: sre
 status: done
+resolved: 2026-08-12T14:00
 priority: High
 service: catalog-api
 labels: [postmortem-action, runbook, redis]
