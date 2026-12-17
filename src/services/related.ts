@@ -56,7 +56,7 @@ export async function related(ref: QueryRef, who: 'app' | 'user' = 'app'): Promi
 }
 
 /** The index is built as the app; never show a user an item they cannot open themselves. */
-async function onlyVisible(res: RelatedResult): Promise<RelatedResult> {
+export async function onlyVisible(res: RelatedResult): Promise<RelatedResult> {
   const all = [...res.recurrence.items, ...res.debt, ...res.postmortems, ...res.background, ...res.related];
   const issueKeys = [...new Set(all.filter((h) => h.id.startsWith('jira:')).map((h) => h.key))];
   const pageIds = [...new Set(all.filter((h) => h.id.startsWith('conf:')).map((h) => h.key))];

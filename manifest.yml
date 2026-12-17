@@ -184,6 +184,12 @@ modules:
       queue: deja-vu-index
       function: index-worker-fn
 
+  # Forge LLM for triage briefs and fix-ticket drafts (capped per month; free templates otherwise).
+  llm:
+    - key: deja-vu-llm
+      model:
+        - claude
+
   sql:
     - key: main
       engine: mysql
