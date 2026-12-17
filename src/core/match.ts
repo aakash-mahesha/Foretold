@@ -5,6 +5,7 @@ import type { Doc, DocKind } from './doc';
 import type { Features } from './features';
 import { indexTerms } from './features';
 import { lineTokens } from './text';
+import { linkedPromises } from './badge';
 
 // ---------- index interface (implemented by the in-memory index and by Forge SQL) ----------
 
@@ -88,6 +89,12 @@ export interface Hit {
 }
 
 export interface DebtItem extends Hit {
+  /**
+   * true: promised for this problem (linked in Jira to the item or an earlier occurrence, directly or through its
+   * review; the badge's rule). false: only reached through a shared document, e.g. both cite the same decision.
+   * Missing in results stored before this field existed: treat as promised.
+   */
+  promised: boolean;
   ageDays: number;
   dueDate?: string;
   overdueDays?: number;
@@ -353,13 +360,18 @@ export async function findRelated(q: Stored, index: IndexReader, opts: FindOptio
   };
 
   // 6. Follow-up debt: open action items reached through the graph, or strongly about the same thing.
+  //    Those linked to this problem in Jira are "promised"; the rest are nearby open work. Every linked open promise
+  //    is included even if the walk missed it, so the panel, the evidence pack and the badge count the same ones.
+  const promisedIds = new Set(await linkedPromises([q.doc, ...recurrences.map((r) => r.d.doc)], index));
+  await loadMissing([...promisedIds]);
   const debtDocs = new Map<string, Stored>();
+  for (const id of promisedIds) { const d = byId.get(id); if (d && d.doc.kind === 'action' && d.doc.status !== 'done') debtDocs.set(id, d); }
   for (const id of viaOf.keys()) { const d = byId.get(id); if (d && d.doc.kind === 'action' && d.doc.status !== 'done') debtDocs.set(id, d); }
   for (const { d, s } of scored) if (d.doc.kind === 'action' && d.doc.status !== 'done' && s.score >= TUNING.debtDirectMin) debtDocs.set(d.doc.id, d);
   const debt: DebtItem[] = [...debtDocs.values()].map((d) => {
     const h = hitFor(d);
     const overdue = d.doc.dueDate ? days(now, `${d.doc.dueDate}T00:00:00Z`) : undefined;
-    return { ...h, ageDays: Math.max(0, days(now, d.doc.occurredAt)), dueDate: d.doc.dueDate, overdueDays: overdue && overdue > 0 ? overdue : undefined, via: reached(d.doc.id) };
+    return { ...h, promised: promisedIds.has(d.doc.id), ageDays: Math.max(0, days(now, d.doc.occurredAt)), dueDate: d.doc.dueDate, overdueDays: overdue && overdue > 0 ? overdue : undefined, via: reached(d.doc.id) };
   }).sort((a, b) => b.ageDays - a.ageDays);
 
   // 7. Postmortems (how it was handled) and background reading (decisions, guides, runbooks). No age penalty.

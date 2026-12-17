@@ -104,7 +104,7 @@ export async function followupDebt(service?: string): Promise<{ service?: string
       return {
         id: doc.id, key: doc.key, title: doc.title, url: doc.url, kind: doc.kind, status: doc.status, statusText: doc.statusText,
         occurredAt: doc.occurredAt, score: 1, signals: { lex: 0, sig: 0, tech: 0, ent: 0, link: 0 }, reasons: [],
-        assignee: doc.assignee, services: doc.services, ageDays: age, dueDate: doc.dueDate,
+        assignee: doc.assignee, services: doc.services, promised: true /* every postmortem action item is a promise; no single problem here */, ageDays: age, dueDate: doc.dueDate,
         overdueDays: overdue && overdue > 0 ? overdue : undefined, via: from ? from.target.replace(/^jira:/, '') : undefined,
       };
     })

@@ -7,6 +7,7 @@ import ForgeReconciler, {
   SectionMessage, Spinner, Stack, Strong, Text, User, UserPicker,
 } from '@forge/react';
 import { call } from './call';
+import { AskDejaVu } from './ask';
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
 import type { Expert, ExpertResponse, FixDraft, TriageBrief, TriageCase } from '../core/triage';
 
@@ -213,6 +214,9 @@ const App = () => {
   if (!res) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Looking for earlier occurrences…</Text></Inline>;
 
   const rec = res.recurrence;
+  // Promised for this problem vs. open work only reached through a shared document (stored results without the flag count as promised).
+  const promised = res.debt.filter((d) => d.promised !== false);
+  const nearby = res.debt.filter((d) => d.promised === false);
   const unlinked = rec.items.filter((h) => !h.reasons.some((r) => r.text.startsWith('linked in Jira')));
 
   const recheck = async () => {
@@ -245,17 +249,19 @@ const App = () => {
 
       {rec.count ? (
         <SectionMessage appearance="warning" title={`${ordinal(rec.count)} occurrence${rec.last90Days > 1 ? ` · ${rec.last90Days} in the last 90 days` : ''}`}>
-          <Text>First seen {day(rec.firstSeen)}. {res.debt.length ? `${res.debt.length} follow-up${res.debt.length > 1 ? 's' : ''} from earlier postmortems ${res.debt.length > 1 ? 'are' : 'is'} still open.` : 'No open follow-ups from earlier postmortems.'}</Text>
+          <Text>First seen {day(rec.firstSeen)}. {promised.length ? `${promised.length} follow-up${promised.length > 1 ? 's' : ''} from earlier postmortems ${promised.length > 1 ? 'are' : 'is'} still open.` : 'No open follow-ups from earlier postmortems.'}</Text>
         </SectionMessage>
       ) : res.query.kind === 'incident' ? (
         <SectionMessage appearance="information" title="No earlier incident with the same cause"><Text>Related history, if any, is listed below.</Text></SectionMessage>
       ) : null}
 
+      <AskDejaVu facts={{ key: res.query.key, mode: res.query.kind === 'incident' ? 'incident' : 'other', priorRepeats: rec.items.length, openPromises: promised.length }} />
+
       {rec.count || res.debt.length ? <Triage /> : null}
 
-      {res.debt.length ? (
+      {promised.length ? (
         <Section title="Open follow-up debt">
-          {res.debt.map((d) => (
+          {promised.map((d) => (
             <Stack key={d.id} space="space.050">
               <ItemTitle hit={d} />
               <Inline space="space.100" alignBlock="center" shouldWrap>
@@ -263,6 +269,18 @@ const App = () => {
                 <Button appearance="warning" isDisabled={busy} onClick={() => setConfirm(d)}>Escalate</Button>
               </Inline>
               <Reasons hit={d} />
+            </Stack>
+          ))}
+        </Section>
+      ) : null}
+
+      {nearby.length ? (
+        <Section title="Also open nearby">
+          <Text size="small" color="color.text.subtlest">Open work from other problems, connected through a shared document. Not promised for this one.</Text>
+          {nearby.map((d) => (
+            <Stack key={d.id} space="space.050">
+              <ItemTitle hit={d} />
+              <Text size="small">{d.assignee?.name ?? 'Unassigned'} · open {d.ageDays} days{d.via ? ` · ${d.via}` : ''}</Text>
             </Stack>
           ))}
         </Section>
