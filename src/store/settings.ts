@@ -119,11 +119,22 @@ export interface IndexStatus {
   pages: number;
   errors: number;
   lastError?: string;
+  /** Last time a crawl step saved progress. A "running" crawl with an old heartbeat has died. */
+  heartbeatAt?: string;
+}
+
+/** A running crawl saves progress at least every 13 minutes; no progress for this long means it died. */
+export const CRAWL_STALE_MS = 30 * 60_000;
+
+/** Is a crawl really running now (and not a "running" status left behind by a crawl that died)? */
+export function crawlIsLive(s: IndexStatus, now = Date.now()): boolean {
+  const last = s.heartbeatAt ?? s.startedAt;
+  return s.state === 'running' && !!last && now - new Date(last).getTime() < CRAWL_STALE_MS;
 }
 
 export async function getStatus(): Promise<IndexStatus> {
   return (await kvs.get<IndexStatus>(STATUS_KEY)) ?? { state: 'idle', issues: 0, pages: 0, errors: 0 };
 }
 export async function setStatus(s: IndexStatus): Promise<void> {
-  await kvs.set(STATUS_KEY, s);
+  await kvs.set(STATUS_KEY, { ...s, heartbeatAt: new Date().toISOString() });
 }
