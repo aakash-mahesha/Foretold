@@ -3,6 +3,10 @@
 # 2. forge lint - needs secrets FORGE_EMAIL, FORGE_API_TOKEN
 # 3. eval       - needs secrets ATL_SITE, ATL_EMAIL, ATL_TOKEN, SEED_STATE_JSON
 # If a job's secrets are not set yet, it is skipped with a note (not failed).
+# 4. deploy     - only on main (a push/merge, or "Run workflow" on main), only after 1-3 pass.
+#                 Deploys the app to the Forge "development" environment, so the installed app is always main.
+#                 A major version (new scopes or modules such as llm) needs "Run workflow" with
+#                 approve_major ticked; that also upgrades the Jira and Confluence installations.
 
 name: CI
 
@@ -10,11 +14,17 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      approve_major:
+        description: Approve a major version upgrade (new scopes or modules) and upgrade the site installations
+        type: boolean
+        default: false
 
-# A new push to the same PR cancels the older run.
+# A new push to the same PR cancels the older run. Runs on main are never cancelled (a deploy must finish).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -84,3 +94,53 @@ jobs:
       - name: Check scores
         if: env.ATL_TOKEN != '' && env.SEED_STATE_JSON != ''
         run: node eval/check-scores.mjs
+
+  deploy:
+    # Only main deploys, and only after every check passed.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [typecheck, forge-lint, eval]
+    runs-on: ubuntu-latest
+    # One deploy at a time; a newer one waits instead of interrupting a deploy in progress.
+    concurrency:
+      group: deploy-development
+      cancel-in-progress: false
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+      ATL_SITE: ${{ secrets.ATL_SITE }}
+      APPROVE_MAJOR: ${{ github.event_name == 'workflow_dispatch' && inputs.approve_major }}
+    steps:
+      - name: Stop if Forge secrets are missing
+        if: env.FORGE_API_TOKEN == ''
+        run: |
+          echo "::error::deploy needs FORGE_EMAIL and FORGE_API_TOKEN repo secrets."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install -g @forge/cli
+      - run: forge settings set usage-analytics false
+      - name: Deploy main to the development environment
+        run: |
+          if [ "$APPROVE_MAJOR" = "true" ]; then
+            forge deploy --non-interactive -e development --approve MAJOR_VERSION_RULE
+          else
+            forge deploy --non-interactive -e development || {
+              echo "::error::Deploy failed. If the log above asks for an approval (a major version: new scopes or modules), re-run this workflow on main with 'Run workflow' and tick approve_major."
+              exit 1
+            }
+          fi
+      - name: Upgrade the site installations (major versions only)
+        if: env.APPROVE_MAJOR == 'true'
+        run: |
+          site="${ATL_SITE#https://}"
+          for product in jira confluence; do
+            forge install --non-interactive --upgrade --site "$site" --product "$product" --environment development
+          done
+      - name: Summary
+        run: |
+          echo "### Deployed main (${GITHUB_SHA::7}) to Forge development" >> "$GITHUB_STEP_SUMMARY"
+          forge install list --non-interactive 2>/dev/null | grep -E "development" >> "$GITHUB_STEP_SUMMARY" || true
