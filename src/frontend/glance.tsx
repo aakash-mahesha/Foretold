@@ -8,6 +8,7 @@ import ForgeReconciler, {
   SectionMessage, Spinner, Stack, Text,
 } from '@forge/react';
 import { call } from './call';
+import { AskDejaVu } from './ask';
 import type { BadgeDetail } from '../services/badge';
 
 type Promise_ = BadgeDetail['promises'][number];
@@ -83,6 +84,8 @@ const App = () => {
           ))}
         </Stack>
       ) : null}
+
+      <AskDejaVu facts={{ key: d.key, mode: d.mode ?? 'other', priorRepeats: d.repeats.length, openPromises: d.promises.length }} hint="Rovo explains why it keeps coming back and what to do now." />
 
       <Text size="small" color="color.text.subtlest">Why each one matched, postmortems and documents to read first: Apps → Déjà Vu on this issue.</Text>
 

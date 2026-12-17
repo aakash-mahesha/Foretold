@@ -34,7 +34,9 @@ export function summarize(r: RelatedResult) {
       ? { occurrence: r.recurrence.count, inLast90Days: r.recurrence.last90Days, firstSeen: r.recurrence.firstSeen ? day(r.recurrence.firstSeen) : undefined,
           past: r.recurrence.items.map((h) => ({ ...brief(h), howItWasFixed: h.resolution })) }
       : 'No earlier occurrence of the same cause was found.',
-    openFollowUps: r.debt.map(debtBrief),
+    openFollowUps: r.debt.filter((d) => d.promised !== false).map(debtBrief),
+    // Open work from other problems, reached only through a shared document: not this problem's promises.
+    nearbyOpenWork: r.debt.filter((d) => d.promised === false).map(debtBrief),
     postmortems: r.postmortems.map(brief),
     readFirst: r.background.map(brief),
     alsoRelated: r.related.map(brief),

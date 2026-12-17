@@ -16,6 +16,8 @@ import { findRelated } from '../src/core/match';
 import type { RelatedResult } from '../src/core/match';
 import { badgeFacts, badgeText, computeBadgeData } from '../src/core/badge';
 import { detectFixDidNotStick } from '../src/core/stick';
+import { buildEvidence } from '../src/core/evidence';
+import type { EvidencePack } from '../src/core/evidence';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -114,6 +116,22 @@ async function main() {
   const stickRows: { qid: string; family: string; missed: string[]; extra: string[] }[] = [];
   const idOfKey = (k: string) => (/^\d+$/.test(k) ? `conf:${k}` : `jira:${k}`);
   let kindRight = 0, kindTotal = 0; const kindWrong: string[] = [];
+
+  // Evidence pack (what Rovo reads), scored against the golden labels in ground-truth.json:
+  //   occurrence  "this is the Nth time" with the right N (cluster incidents only)
+  //   promises    open promises in the pack vs. open promises made for this problem's occurrences
+  //   decisions   design documents the golden recall labels expect, found in the pack's decisions
+  //   citations   every key the pack cites exists and is not newer than the item asked about
+  const ev = { occRight: 0, occTotal: 0, pTp: 0, pFp: 0, pFn: 0, nearby: 0, nearbyRescued: 0, dHit: 0, dTotal: 0, cited: 0, citedBad: 0 };
+  const evRows: { qid: string; problems: string[] }[] = [];
+  const docByKey = new Map(all.map((s) => [s.doc.key, s.doc]));
+  const kindOf = new Map(all.map((s) => [s.doc.id, s.doc.kind]));
+  const packKeys = (p: EvidencePack) => [
+    ...p.occurrences.flatMap((o) => [o.key, ...o.openFollowUps]), ...p.openPromises.flatMap((x) => [x.key, ...(x.fromKey ? [x.fromKey] : [])]), ...p.nearbyPromises.map((x) => x.key),
+    ...[...p.decisions, ...p.runbooks, ...p.postmortems, ...p.lookalikes, ...p.alsoRelated].map((x) => x.key),
+    ...p.fixDidNotStick.flatMap((x) => x.keys),
+    ...p.suggestedActions.filter((a) => a.action !== 'read').flatMap((a) => a.target.split(/,\s*/)),
+  ];
   const scoreStick = (qid: string, family: keyof typeof stick, expected: Set<string>, got: Set<string>) => {
     const t = stick[family];
     const missed = [...expected].filter((x) => !got.has(x)), extra = [...got].filter((x) => !expected.has(x));
@@ -175,6 +193,38 @@ async function main() {
     const gotDecisions = new Set(signals.filter((x) => x.kind === 'decision-predicted-it').map((x) => idOfKey(x.keys[0])));
     scoreStick(qid, 'decision', new Set(expectedDecisions.flatMap((d: any) => siteIds(d.id))), gotDecisions);
 
+    // Evidence pack, built exactly as get-evidence builds it (without the per-user permission filter).
+    const pack = buildEvidence(res);
+    pack.fixDidNotStick = signals;
+    const problems: string[] = [];
+    if (cluster && q.doc.kind === 'incident') {
+      const want = earlier.length ? earlier.length + 1 : 0;
+      const got = pack.pattern?.occurrence ?? 0;
+      ev.occTotal++; if (got === want) ev.occRight++; else problems.push(`occurrence ${got}≠${want}`);
+    }
+    if (q.doc.kind === 'incident') {
+      const rounds = new Set([qid, ...earlier]);
+      const wantP = new Set([...promiseIncident].filter(([, inc]) => rounds.has(inc)).flatMap(([p]) => siteIds(p))
+        .filter((x) => statusOf(x) && statusOf(x) !== 'done' && (all.find((s) => s.doc.id === x)?.doc.occurredAt ?? '') <= q.doc.occurredAt));
+      const gotP = new Set(pack.openPromises.map((x) => `jira:${x.key}`));
+      const tpP = [...gotP].filter((x) => wantP.has(x)).length;
+      ev.pTp += tpP; ev.pFp += gotP.size - tpP; ev.pFn += wantP.size - tpP;
+      // Expected promises that only made it into nearbyPromises (the safety net when a repeat is missed).
+      const nearbyIds = new Set(pack.nearbyPromises.map((x) => `jira:${x.key}`));
+      ev.nearby += nearbyIds.size; ev.nearbyRescued += [...wantP].filter((x) => !gotP.has(x) && nearbyIds.has(x)).length;
+      for (const x of wantP) if (!gotP.has(x)) problems.push(`promise missing ${label(x)}${nearbyIds.has(x) ? ' (in nearby)' : ''}`);
+      for (const x of gotP) if (!wantP.has(x)) problems.push(`promise extra ${label(x)}`);
+    }
+    const wantD = ((qMeta.get(qid) as any)?.recall ?? []).flatMap((r: any) => siteIds(r.id)).filter((x: string) => kindOf.get(x) === 'design');
+    const gotD = new Set(pack.decisions.map((x) => idOfKey(x.key)));
+    for (const x of wantD) { ev.dTotal++; if (gotD.has(x)) ev.dHit++; else problems.push(`decision missing ${label(x)}`); }
+    for (const k of packKeys(pack)) {
+      ev.cited++;
+      const d = docByKey.get(k);
+      if (!d || d.occurredAt > q.doc.occurredAt) { ev.citedBad++; problems.push(`bad citation ${k}${d ? ' (newer)' : ' (unknown)'}`); }
+    }
+    if (problems.length) evRows.push({ qid, problems });
+
     // Recall of labelled older items anywhere in the answer; decoys must not be repeats or near the top.
     const shownIds = [...res.recurrence.items, ...res.debt, ...res.postmortems, ...res.background, ...res.related].map((h) => h.id);
     const meta: any = qMeta.get(qid);
@@ -227,7 +277,18 @@ async function main() {
       return [[`stick${name}Precision`, +(t.tp / Math.max(t.tp + t.fp, 1)).toFixed(3)], [`stick${name}Recall`, +(t.tp / Math.max(t.tp + t.fn, 1)).toFixed(3)], [`stick${name}TP`, t.tp], [`stick${name}FP`, t.fp], [`stick${name}FN`, t.fn]];
     })),
   };
-  Object.assign(summary, { stickFixKindAccuracy: +(kindRight / Math.max(kindTotal, 1)).toFixed(3) });
+  Object.assign(summary, {
+    stickFixKindAccuracy: +(kindRight / Math.max(kindTotal, 1)).toFixed(3),
+    evidenceOccurrenceExact: +(ev.occRight / Math.max(ev.occTotal, 1)).toFixed(3), evidenceOccurrenceRight: ev.occRight, evidenceOccurrenceTotal: ev.occTotal,
+    evidencePromisePrecision: +(ev.pTp / Math.max(ev.pTp + ev.pFp, 1)).toFixed(3), evidencePromiseRecall: +(ev.pTp / Math.max(ev.pTp + ev.pFn, 1)).toFixed(3),
+    evidencePromiseTP: ev.pTp, evidencePromiseFP: ev.pFp, evidencePromiseFN: ev.pFn, evidenceNearbyPromises: ev.nearby, evidenceNearbyRescued: ev.nearbyRescued,
+    evidenceDecisionRecall: +(ev.dHit / Math.max(ev.dTotal, 1)).toFixed(3), evidenceDecisionFound: ev.dHit, evidenceDecisionTotal: ev.dTotal,
+    evidenceCitationsValid: +(1 - ev.citedBad / Math.max(ev.cited, 1)).toFixed(3), evidenceCitations: ev.cited, evidenceCitationsBad: ev.citedBad,
+  });
+  if (evRows.length) {
+    console.log('\nevidence pack: problems');
+    for (const r of evRows) console.log(`${r.qid.padEnd(24)} ${r.problems.join(' · ')}`);
+  }
   if (kindWrong.length) console.log(`\nfix kind called wrong (call≠label): ${[...new Set(kindWrong)].join(', ')}`);
   if (stickRows.length) {
     console.log("\nfix didn't stick: misses and extras");
@@ -236,7 +297,7 @@ async function main() {
   console.log('\nbadges (label as shown, then cut at 25 characters):');
   for (const b of badgeRows) console.log(`  ${b.key.padEnd(9)} ${b.tone.padEnd(8)} ${b.label.padEnd(30)} | ${b.label.length > 25 ? b.label.slice(0, 24) + '…' : b.label}`);
   console.log('\n' + JSON.stringify(summary, null, 2));
-  if (!ONLY) fs.writeFileSync(path.join(ROOT, 'eval', 'results.json'), JSON.stringify({ ranAt: new Date().toISOString(), summary, rows, stickRows }, null, 2) + '\n');
+  if (!ONLY) fs.writeFileSync(path.join(ROOT, 'eval', 'results.json'), JSON.stringify({ ranAt: new Date().toISOString(), summary, rows, stickRows, evRows }, null, 2) + '\n');
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

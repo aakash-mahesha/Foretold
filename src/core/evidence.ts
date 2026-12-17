@@ -5,7 +5,9 @@
 //   pattern       how often, how fast it comes back, the shared error
 //   occurrences   each earlier occurrence: how and when it was fixed, by whom, how long until it came back,
 //                 which of its follow-ups are still open
-//   openPromises  open postmortem action items, and whether the problem came back while they were open
+//   openPromises  open postmortem action items promised for this problem, and whether it came back while they were open
+//   nearbyPromises open action items only reached through a shared document (e.g. both cite the same decision):
+//                 worth knowing, but not this problem's promises, so never framed as its fix
 //   decisions / runbooks / postmortems / lookalikes
 //   fixDidNotStick  signals from the "fix didn't stick" detector (filled in by that detector; empty until then)
 //   suggestedActions  next steps the agent may offer, each backed by an action it can call
@@ -51,6 +53,17 @@ export interface PromiseItem {
   openDuringRepeat: boolean;
 }
 
+export interface NearbyPromise {
+  key: string;
+  title: string;
+  url: string;
+  owner: string;
+  openDays: number;
+  overdueDays?: number;
+  /** How it was reached, e.g. 'cites "ADR-003 Application-level Postgres connection pooling"'. */
+  why: string;
+}
+
 export interface StickSignal {
   kind: string; // e.g. 'recurred-after-fix', 'promise-closed-then-recurred', 'decision-predicted-it'
   text: string;
@@ -77,7 +90,8 @@ export interface EvidencePack {
     services: string[];
   };
   occurrences: Occurrence[]; // oldest first
-  openPromises: PromiseItem[]; // oldest first
+  openPromises: PromiseItem[]; // oldest first; only promises made for this problem or its earlier occurrences
+  nearbyPromises: NearbyPromise[]; // oldest first; open work reached only through a shared document
   decisions: EvidenceItem[];
   runbooks: EvidenceItem[];
   postmortems: EvidenceItem[];
@@ -92,7 +106,7 @@ export interface EvidencePack {
 const DAY = 86_400_000;
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
-const KEY = /\b[A-Z][A-Z0-9]+-\d+\b/;
+const SOURCE = /^(?:via|mentioned in) ([A-Z][A-Z0-9]+-\d+)\b/;
 const DIFFERENT_CAUSE = 'different error lines: probably a different cause';
 
 function item(h: Hit): EvidenceItem {
@@ -135,14 +149,20 @@ export function buildEvidence(res: RelatedResult, opts: { limit?: number } = {})
   const q = res.query;
   const repeats = [...res.recurrence.items].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
 
-  const promises: PromiseItem[] = [...res.debt]
+  // Results stored before `promised` existed have no flag: treat those as promised, as they were shown then.
+  const promises: PromiseItem[] = res.debt.filter((d) => d.promised !== false)
     .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
     .map((d: DebtItem) => {
-      const fromKey = d.via?.match(KEY)?.[0];
+      // Only "via OPS-23 (...)" and "mentioned in OPS-23" name the source issue; in 'cites "ADR-004 ..."' the key-like text is a page title.
+      const fromKey = d.via?.match(SOURCE)?.[1];
       // The problem came back while this was open: the item asked about is itself a repeat, and it happened after the promise.
       const openDuringRepeat = repeats.length > 0 && q.occurredAt > d.occurredAt;
       return { key: d.key, title: d.title, url: d.url, owner: d.assignee?.name ?? 'unassigned', ownerId: d.assignee?.accountId, openDays: d.ageDays, dueDate: d.dueDate, overdueDays: d.overdueDays, fromKey, openDuringRepeat };
     });
+
+  const nearbyPromises: NearbyPromise[] = res.debt.filter((d) => d.promised === false)
+    .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
+    .map((d) => ({ key: d.key, title: d.title, url: d.url, owner: d.assignee?.name ?? 'unassigned', openDays: d.ageDays, overdueDays: d.overdueDays, why: d.via ?? d.reasons[0]?.text ?? 'closely related' }));
 
   const timeline = [...repeats.map((h) => h.occurredAt), ...(repeats.length ? [q.occurredAt] : [])];
   const occurrences: Occurrence[] = repeats.map((h, i) => {
@@ -198,6 +218,7 @@ export function buildEvidence(res: RelatedResult, opts: { limit?: number } = {})
     pattern,
     occurrences: occurrences.slice(-10),
     openPromises: promises.slice(0, limit),
+    nearbyPromises: nearbyPromises.slice(0, limit),
     decisions, runbooks,
     postmortems: res.postmortems.slice(0, limit).map(item),
     lookalikes, alsoRelated,
