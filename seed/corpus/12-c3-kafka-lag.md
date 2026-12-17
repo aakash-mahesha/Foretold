@@ -85,6 +85,7 @@ due: 2026-03-06
 assignee: sre
 reporter: orders
 status: done
+resolved: 2026-03-04T10:00
 priority: Medium
 service: order-pipeline
 labels: [postmortem-action, monitoring]

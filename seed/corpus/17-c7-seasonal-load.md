@@ -61,6 +61,7 @@ due: 2026-05-29
 assignee: catalog
 reporter: catalog
 status: done
+resolved: 2026-05-27T09:00
 priority: Medium
 service: catalog-api
 labels: [postmortem-action, cache, sale]
