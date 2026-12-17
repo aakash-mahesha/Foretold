@@ -5,6 +5,8 @@ import { clip, findEntities } from '../core/doc';
 import { emptyContent } from '../core/content';
 import { extractFeatures } from '../core/features';
 import { findRelated } from '../core/match';
+import type { StickSignal } from '../core/evidence';
+import { detectFixDidNotStick } from '../core/stick';
 import type { DebtItem, RelatedResult, Stored } from '../core/match';
 import { mapIssue, mapPage } from '../ingest/indexer';
 import { confluence, jira } from '../ingest/clients';
@@ -72,6 +74,20 @@ async function onlyVisible(res: RelatedResult): Promise<RelatedResult> {
     recurrence: { ...res.recurrence, items, count: items.length ? Math.max(res.recurrence.count - (res.recurrence.items.length - items.length), 2) : 0 },
     debt: res.debt.filter(ok), postmortems: res.postmortems.filter(ok), background: res.background.filter(ok), related: res.related.filter(ok),
   };
+}
+
+const ISSUE_KEY = /^[A-Z][A-Z0-9]+-\d+$/;
+
+/**
+ * "Fix didn't stick" signals for a match result. The detector reads the index as the app (closed promises are not in
+ * the result), so a signal is kept only if the viewing user can open every issue it cites. Pages it cites come from
+ * the result, which is already filtered for that user.
+ */
+export async function fixDidNotStick(res: RelatedResult): Promise<StickSignal[]> {
+  const signals = await detectFixDidNotStick(res, index);
+  const keys = [...new Set(signals.flatMap((s) => s.keys).filter((k) => ISSUE_KEY.test(k)))];
+  const visible = await jira.visibleKeys(keys);
+  return signals.filter((s) => s.keys.every((k) => !ISSUE_KEY.test(k) || visible.has(k)));
 }
 
 /** Open postmortem action items, oldest first, optionally for one service (aliases understood). */

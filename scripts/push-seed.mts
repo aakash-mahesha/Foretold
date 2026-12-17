@@ -4,6 +4,7 @@
 //   node scripts/push-seed.ts --dry-run        parse, validate references, write seed/ground-truth.json
 //   node scripts/push-seed.ts                  create everything (re-runs skip items already created)
 //   node scripts/push-seed.ts --no-triggers    leave out the "new this week" demo trigger items
+//   node scripts/push-seed.ts --update-dates   only set "Resolved at" on created issues whose corpus item has `resolved:` (changes nothing else)
 //
 // Env: ATL_SITE (https://x.atlassian.net), ATL_EMAIL, ATL_TOKEN (Atlassian API token).
 // State (seed id -> created key/page id) is kept in seed/.state.json so the script is idempotent.
@@ -18,6 +19,7 @@ const args = new Set(process.argv.slice(2));
 const DRY = args.has('--dry-run');
 const NO_TRIGGERS = args.has('--no-triggers');
 const UPDATE = args.has('--update');
+const UPDATE_DATES = args.has('--update-dates');
 
 type Meta = Record<string, string | string[]>;
 type Item = { id: string; meta: Meta; body: string; comments: Comment[]; file: string };
@@ -458,6 +460,23 @@ async function main() {
   const writeGT = () => fs.writeFileSync(path.join(SEED, 'ground-truth.json'), JSON.stringify(groundTruth(all, state), null, 2) + '\n');
   if (DRY) { writeGT(); console.log('dry run OK; wrote seed/ground-truth.json'); return; }
   if (!SITE || !process.env.ATL_TOKEN) throw new Error('Set ATL_SITE, ATL_EMAIL, ATL_TOKEN');
+
+  // Jira cannot backdate a resolution, so the real close time lives in the "Resolved at" field (as for incidents).
+  // Only that field is written, only on issues already created; nothing is created and no other field changes.
+  if (UPDATE_DATES) {
+    const field = state.fields['Resolved at'];
+    if (!field) throw new Error('No "Resolved at" field in seed/.state.json: run a full seed first.');
+    for (const it of all) {
+      const key = state.items[it.id]?.key;
+      if (!key || !s(it.meta, 'resolved') || PAGE_KINDS.has(it.meta.kind as string)) continue;
+      const want = jiraDate(s(it.meta, 'resolved')!);
+      const cur = (await api('GET', `/rest/api/3/issue/${key}?fields=${field}`)).fields?.[field];
+      if (cur && new Date(cur).getTime() === new Date(want).getTime()) continue;
+      await api('PUT', `/rest/api/3/issue/${key}`, { fields: { [field]: want } });
+      console.log(`${key} ${it.id}: Resolved at ${s(it.meta, 'resolved')}`);
+    }
+    return;
+  }
 
   await ensureUsers(state); save();
   await ensureProjects(state); save();

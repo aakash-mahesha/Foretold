@@ -225,6 +225,7 @@ due: 2026-05-29
 assignee: checkout
 reporter: sre
 status: done
+resolved: 2026-05-27T15:00
 priority: High
 service: checkout-api
 labels: [postmortem-action, database]
@@ -240,6 +241,7 @@ due: 2026-05-22
 assignee: sre
 reporter: sre
 status: done
+resolved: 2026-05-20T11:00
 priority: Medium
 service: checkout-api
 labels: [postmortem-action, monitoring]
@@ -255,6 +257,7 @@ due: 2026-05-15
 assignee: platform
 reporter: sre
 status: done
+resolved: 2026-05-13T10:30
 priority: High
 service: checkout-api
 labels: [postmortem-action, kubernetes]

@@ -15,6 +15,7 @@ import { MemoryIndex } from '../src/core/index-mem';
 import { findRelated } from '../src/core/match';
 import type { RelatedResult } from '../src/core/match';
 import { badgeFacts, badgeText, computeBadgeData } from '../src/core/badge';
+import { detectFixDidNotStick } from '../src/core/stick';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -33,6 +34,8 @@ async function get(p: string, body?: unknown): Promise<any> {
 const settings = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'settings.json'), 'utf8'));
 const truth = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'ground-truth.json'), 'utf8'));
 const state = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', '.state.json'), 'utf8'));
+// Answer key for the "fix didn't stick" detector, kept apart from the corpus (see the note in the file).
+const stickLabels = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'stick-labels.json'), 'utf8'));
 
 async function fetchSite() {
   if (fs.existsSync(CACHE) && !args.includes('--refresh')) return JSON.parse(fs.readFileSync(CACHE, 'utf8'));
@@ -102,6 +105,21 @@ async function main() {
   let bTp = 0, bFp = 0, pTp = 0, pFp = 0, pFn = 0;
   const badgeRows: { qid: string; key: string; label: string; tone: string }[] = [];
   const noteBadge = (qid: string, key: string, t?: { label: string; tone: string }) => { if (t) badgeRows.push({ qid, key, label: t.label, tone: t.tone }); };
+
+  // "Fix didn't stick": per signal family, the expected older items (from the corpus labels) vs. the items the signals cite.
+  //   fix       earlier occurrences with a written resolution: each was followed by another occurrence
+  //   promise   prevention promises closed before a later occurrence (as of the query)
+  //   decision  decisions labelled as having warned about this cluster, written before the query
+  const stick = { fix: { tp: 0, fp: 0, fn: 0 }, promise: { tp: 0, fp: 0, fn: 0 }, decision: { tp: 0, fp: 0, fn: 0 } };
+  const stickRows: { qid: string; family: string; missed: string[]; extra: string[] }[] = [];
+  const idOfKey = (k: string) => (/^\d+$/.test(k) ? `conf:${k}` : `jira:${k}`);
+  let kindRight = 0, kindTotal = 0; const kindWrong: string[] = [];
+  const scoreStick = (qid: string, family: keyof typeof stick, expected: Set<string>, got: Set<string>) => {
+    const t = stick[family];
+    const missed = [...expected].filter((x) => !got.has(x)), extra = [...got].filter((x) => !expected.has(x));
+    t.tp += got.size - extra.length; t.fp += extra.length; t.fn += missed.length;
+    if (missed.length || extra.length) stickRows.push({ qid, family, missed: missed.map(label), extra: extra.map(label) });
+  };
   for (const qid of queryIds) {
     if (ONLY && qid !== ONLY) continue;
     const qdocId = siteIds(qid)[0];
@@ -130,6 +148,33 @@ async function main() {
       noteBadge(qid, q.doc.key, facts ? badgeText(facts) : undefined);
     }
 
+    // "Fix didn't stick" signals, scored against the corpus labels.
+    const signals = await detectFixDidNotStick(res, index, { asOf: q.doc.occurredAt });
+    const cited = (kinds: string[]) => new Set(signals.filter((x) => kinds.includes(x.kind)).flatMap((x) => x.keys.map(idOfKey)).filter((x) => x !== q.doc.id));
+    const earlier = cluster && q.doc.kind === 'incident'
+      ? truth.clusters[cluster].map((x: any) => x.id).filter((x: string) => x !== qid && dateOf(x) && dateOf(x) < q.doc.occurredAt) : [];
+    // stopgap-fixes cites the stopgaps (and the query); recurred-after-fix cites the fixed occurrence, then the next one.
+    const fixCalls = new Map<string, string>();
+    for (const x of signals) {
+      if (x.kind === 'stopgap-fixes') for (const k of x.keys) if (idOfKey(k) !== q.doc.id) fixCalls.set(idOfKey(k), 'stopgap');
+      if (x.kind === 'recurred-after-fix') fixCalls.set(idOfKey(x.keys[0]), 'fix');
+    }
+    const fixLabel = new Map<string, string>(earlier.flatMap((x: string) => siteIds(x).filter((i) => i.startsWith('jira:')).map((i) => [i, stickLabels.fixes[x]] as [string, string])));
+    scoreStick(qid, 'fix', new Set([...fixLabel].filter(([, k]) => k === 'stopgap' || k === 'fix').map(([i]) => i)), new Set(fixCalls.keys()));
+    for (const [i, call] of fixCalls) if (fixLabel.has(i)) { kindTotal++; if (fixLabel.get(i) === call) kindRight++; else kindWrong.push(`${label(i)}:${call}≠${fixLabel.get(i)}`); }
+    const occDates = cluster ? truth.clusters[cluster].map((x: any) => dateOf(x.id)).filter((d: string) => d && d <= q.doc.occurredAt) : [];
+    const utc = (local: string) => new Date(local + 'Z').toISOString(); // corpus times are UTC
+    const expectedPromises = (truth.promises ?? []).filter((p: any) => {
+      const l = stickLabels.promises[p.id];
+      return l?.aim === 'prevent' && l.closed && earlier.includes(p.incident) && occDates.some((d: string) => d > utc(l.closed));
+    });
+    const gotPromises = new Set(signals.filter((x) => x.kind === 'promise-closed-then-recurred').map((x) => idOfKey(x.keys[0])));
+    scoreStick(qid, 'promise', new Set(expectedPromises.flatMap((p: any) => siteIds(p.id))), gotPromises);
+    const expectedDecisions = Object.entries<string[]>(stickLabels.decisions)
+      .filter(([id, clusters]) => cluster && q.doc.kind === 'incident' && clusters.includes(cluster) && dateOf(id) && dateOf(id) < q.doc.occurredAt).map(([id]) => ({ id }));
+    const gotDecisions = new Set(signals.filter((x) => x.kind === 'decision-predicted-it').map((x) => idOfKey(x.keys[0])));
+    scoreStick(qid, 'decision', new Set(expectedDecisions.flatMap((d: any) => siteIds(d.id))), gotDecisions);
+
     // Recall of labelled older items anywhere in the answer; decoys must not be repeats or near the top.
     const shownIds = [...res.recurrence.items, ...res.debt, ...res.postmortems, ...res.background, ...res.related].map((h) => h.id);
     const meta: any = qMeta.get(qid);
@@ -150,6 +195,7 @@ async function main() {
       for (const [name, list] of [['REPEAT', res.recurrence.items], ['DEBT', res.debt], ['POSTMORTEM', res.postmortems], ['BACKGROUND', res.background], ['RELATED', res.related]] as const) {
         for (const h of list) console.log(`  ${name.padEnd(10)} ${h.score.toFixed(2)} ${label(h.id).padEnd(22)} ${h.key.padEnd(9)} ${JSON.stringify(h.signals)} | ${h.reasons.map((r) => r.text).join(' · ')}`);
       }
+      for (const x of signals) console.log(`  STICK      ${x.kind.padEnd(28)} ${x.keys.join(', ')} | ${x.text}`);
       if (missed.length) console.log(`  MISSED: ${missed.join(', ')}`);
     }
   }
@@ -176,11 +222,21 @@ async function main() {
     badgePromisePrecision: +(pTp / Math.max(pTp + pFp, 1)).toFixed(3), badgePromiseRecall: +(pTp / Math.max(pTp + pFn, 1)).toFixed(3),
     badgePromiseTP: pTp, badgePromiseFP: pFp, badgePromiseFN: pFn,
     badgesShown: badgeRows.length, longestBadgeLabel: Math.max(0, ...badgeRows.map((b) => b.label.length)),
+    ...Object.fromEntries(Object.entries(stick).flatMap(([k, t]) => {
+      const name = k[0].toUpperCase() + k.slice(1);
+      return [[`stick${name}Precision`, +(t.tp / Math.max(t.tp + t.fp, 1)).toFixed(3)], [`stick${name}Recall`, +(t.tp / Math.max(t.tp + t.fn, 1)).toFixed(3)], [`stick${name}TP`, t.tp], [`stick${name}FP`, t.fp], [`stick${name}FN`, t.fn]];
+    })),
   };
+  Object.assign(summary, { stickFixKindAccuracy: +(kindRight / Math.max(kindTotal, 1)).toFixed(3) });
+  if (kindWrong.length) console.log(`\nfix kind called wrong (call≠label): ${[...new Set(kindWrong)].join(', ')}`);
+  if (stickRows.length) {
+    console.log("\nfix didn't stick: misses and extras");
+    for (const r of stickRows) console.log(`${r.qid.padEnd(24)} ${r.family.padEnd(9)} ${[...r.missed.map((x) => `miss:${x}`), ...r.extra.map((x) => `extra:${x}`)].join(' ')}`);
+  }
   console.log('\nbadges (label as shown, then cut at 25 characters):');
   for (const b of badgeRows) console.log(`  ${b.key.padEnd(9)} ${b.tone.padEnd(8)} ${b.label.padEnd(30)} | ${b.label.length > 25 ? b.label.slice(0, 24) + '…' : b.label}`);
   console.log('\n' + JSON.stringify(summary, null, 2));
-  if (!ONLY) fs.writeFileSync(path.join(ROOT, 'eval', 'results.json'), JSON.stringify({ ranAt: new Date().toISOString(), summary, rows }, null, 2) + '\n');
+  if (!ONLY) fs.writeFileSync(path.join(ROOT, 'eval', 'results.json'), JSON.stringify({ ranAt: new Date().toISOString(), summary, rows, stickRows }, null, 2) + '\n');
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
