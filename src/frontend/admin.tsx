@@ -6,7 +6,7 @@ import { call } from './call';
 
 interface AdminData {
   settings: unknown;
-  status: { state: string; mode?: string; startedAt?: string; finishedAt?: string; issues: number; pages: number; errors: number; lastError?: string };
+  status: { state: string; mode?: string; startedAt?: string; finishedAt?: string; issues: number; pages: number; errors: number; lastError?: string; heartbeatAt?: string };
   kinds: Record<string, number>;
   audit: { at: string; account_id: string; action: string; target: string }[];
   badgeEnabled: boolean;
@@ -24,6 +24,10 @@ const App = () => {
   if (!data) return <Inline space="space.100"><Spinner size="small" /><Text>Loading…</Text></Inline>;
   const total = Object.values(data.kinds).reduce((a, b) => a + b, 0);
   const st = data.status;
+  // Same rule as crawlIsLive (src/store/settings.ts): "running" with no saved progress for 30 minutes means the crawl died.
+  const lastBeat = st.heartbeatAt ?? st.startedAt;
+  const stalled = st.state === 'running' && (!lastBeat || Date.now() - new Date(lastBeat).getTime() >= 30 * 60_000);
+  const stateText = stalled ? `stalled (no progress since ${(lastBeat ?? '').slice(0, 16).replace('T', ' ')}; start a new run to replace it)` : st.state;
 
   const save = async () => {
     const r = await call<{ ok?: boolean; error?: string; settings?: unknown }>('saveSettings', { json });
@@ -55,7 +59,7 @@ const App = () => {
       <Stack space="space.100">
         <Heading size="small">Index</Heading>
         <Text>{`${total} items indexed: ${Object.entries(data.kinds).map(([k, n]) => `${n} ${k}`).join(', ') || 'none yet'}.`}</Text>
-        <Text>{`Last run: ${st.state}${st.mode ? ` (${st.mode})` : ''}${st.startedAt ? `, started ${st.startedAt.slice(0, 16).replace('T', ' ')}` : ''}${st.finishedAt ? `, finished ${st.finishedAt.slice(0, 16).replace('T', ' ')}` : ''} · ${st.issues} issues, ${st.pages} pages, ${st.errors} errors`}</Text>
+        <Text>{`Last run: ${stateText}${st.mode ? ` (${st.mode === 'recent' ? 'recent changes' : 'everything'})` : ''}${st.startedAt ? `, started ${st.startedAt.slice(0, 16).replace('T', ' ')}` : ''}${st.finishedAt ? `, finished ${st.finishedAt.slice(0, 16).replace('T', ' ')}` : ''} · ${st.issues} issues, ${st.pages} pages, ${st.errors} errors`}</Text>
         {st.lastError ? <Text size="small" color="color.text.danger">{st.lastError}</Text> : null}
         <Inline space="space.100">
           <Button appearance="primary" onClick={() => reindex('full')}>Index everything</Button>
