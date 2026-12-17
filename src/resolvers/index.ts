@@ -3,7 +3,8 @@
 import Resolver from '@forge/resolver';
 import { escalate, linkAsRelated, onlyVisible } from '../services/related';
 import { badgeDetail, queueBadges } from '../services/badge';
-import { analyse, analysisForViewer, briefForViewer, draftForViewer, readAnalysis } from '../services/triage';
+import { analyse, analysisForViewer, briefForViewer, caseForViewer, draftForViewer, readAnalysis } from '../services/triage';
+import { respond } from '../services/cases';
 import { DEFAULT_MONTHLY_CALLS, getUsage } from '../services/llm';
 import { getSettings, getStatus, saveSettings, validateSettings } from '../store/settings';
 import type { Settings } from '../store/settings';
@@ -66,6 +67,27 @@ resolver.define('getFixDraft', async ({ context }) => {
   if (!key) return { error: 'No issue in context.' };
   try { return await draftForViewer(key); }
   catch (e: any) { console.error('getFixDraft failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+/** Triage card: the case for this issue (state, suggested experts, answers so far). */
+resolver.define('getCase', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return { case: (await caseForViewer(key)) ?? null, me: accountOf(context) }; }
+  catch (e: any) { console.error('getCase failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+/** Triage card buttons: the viewer's own answer. The click is the confirmation; it is recorded as the viewer. */
+resolver.define('respondToTriage', async ({ payload, context }) => {
+  const key = issueKeyOf(context);
+  const answer = payload?.answer;
+  if (!key || !['same', 'related', 'not-mine'].includes(answer)) return { error: 'Choose same, related or not mine.' };
+  try {
+    const c = await respond(key, accountOf(context), { answer, suggest: typeof payload?.suggest === 'string' ? payload.suggest : undefined });
+    // "Same problem": the fix-ticket draft is attached right away, ready for the scrum master.
+    const draft = answer === 'same' ? await draftForViewer(key).catch(() => undefined) : undefined;
+    return { case: c, draft };
+  } catch (e: any) { return { error: String(e?.message ?? e) }; }
 });
 
 /** Panel button: link the selected past occurrences to this issue. The click is the confirmation. */

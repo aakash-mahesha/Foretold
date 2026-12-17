@@ -20,6 +20,8 @@ import { briefPrompt, draftPrompt, interimExperts, parseDraft, templateBrief, te
 import type { Expert, FixDraft, TriageBrief } from '../core/triage';
 import { onlyVisible, related } from './related';
 import { ask } from './llm';
+import { getCase, openCase } from './cases';
+import type { TriageCase } from '../core/triage';
 
 export interface BriefResult { brief: TriageBrief; experts: Expert[]; note?: string }
 export interface DraftResult { draft: FixDraft; note?: string }
@@ -96,6 +98,7 @@ export async function analyse(issueKey: string, opts: { brief: boolean }): Promi
   const next: Analysis = { at: new Date().toISOString(), result, evidenceFp: fp, brief: keep(prev?.brief), draft: keep(prev?.draft) };
   if (opts.brief && hasHistory(result) && !next.brief) next.brief = await writeBrief(pack);
   await kvs.set(KEY(issueKey), next);
+  if (hasHistory(result)) await openCase(issueKey, interimExperts(pack)).catch((e) => console.warn(`deja-vu: could not open the triage case for ${issueKey}`, e));
   console.info(`deja-vu: analysed ${issueKey}: ${result.recurrence.count ? `occurrence #${result.recurrence.count}` : 'no repeat'}, ${result.debt.length} open promises, brief ${next.brief ? (next.brief === prev?.brief ? 'kept' : next.brief.brief.source) : 'none'}`);
   return next;
 }
@@ -133,4 +136,13 @@ export async function draftForViewer(issueKey: string): Promise<DraftResult> {
   analysis.draft = await writeDraft(buildEvidence(analysis.result));
   await kvs.set(KEY(issueKey), analysis);
   return analysis.draft;
+}
+
+/** The triage case for the panel card: opened from the stored analysis if the issue has history and none exists yet. */
+export async function caseForViewer(issueKey: string): Promise<TriageCase | undefined> {
+  const existing = await getCase(issueKey);
+  if (existing) return existing;
+  const { analysis } = await analysisForViewer(issueKey);
+  if (!hasHistory(analysis.result)) return undefined;
+  return openCase(issueKey, interimExperts(buildEvidence(analysis.result)));
 }

@@ -26,6 +26,7 @@ export type TriageState = 'new' | 'awaiting-expert' | 'awaiting-approval' | 'don
 
 export interface ExpertResponse {
   accountId: string;
+  name?: string;
   answer: 'same' | 'related' | 'not-mine';
   suggest?: string; // "not mine, ask <name>"
   at: string;
@@ -55,6 +56,8 @@ export interface TriageCase {
   brief?: TriageBrief;
   responses: ExpertResponse[];
   draft?: FixDraft;
+  /** Who said "same problem, I'll take it": the suggested assignee of the fix ticket. */
+  owner?: { accountId: string; name?: string };
   /** Filled by the scrum master's approval. */
   approval?: { by: string; sprintId?: number; assignee?: string; createdKey?: string; at: string };
   createdAt: string;
@@ -71,9 +74,10 @@ const DAY = 86_400_000;
  */
 export function interimExperts(pack: EvidencePack, now = Date.now()): Expert[] {
   const by = new Map<string, Expert>();
-  const add = (name: string | undefined, weight: number, reason: string) => {
+  const add = (name: string | undefined, weight: number, reason: string, accountId?: string) => {
     if (!name || name === 'unassigned') return;
-    const e = by.get(name) ?? { name, score: 0, reasons: [] };
+    const e = by.get(name) ?? { name, accountId, score: 0, reasons: [] };
+    e.accountId ??= accountId;
     e.score += weight;
     if (e.reasons.length < 3) e.reasons.push(reason);
     by.set(name, e);
@@ -82,9 +86,9 @@ export function interimExperts(pack: EvidencePack, now = Date.now()): Expert[] {
   for (const o of [...pack.occurrences].reverse()) {
     const ageDays = Math.max(0, (now - Date.parse(o.date)) / DAY);
     const recency = Math.exp(-ageDays / 180); // half the weight after about four months
-    add(o.handledBy, 1 + recency, o.fixedOn ? `fixed ${o.key} on ${o.fixedOn}` : `handled ${o.key} on ${o.date}`);
+    add(o.handledBy, 1 + recency, o.fixedOn ? `fixed ${o.key} on ${o.fixedOn}` : `handled ${o.key} on ${o.date}`, o.handledById);
   }
-  for (const p of pack.openPromises) add(p.owner, 0.5, `owns open follow-up ${p.key}`);
+  for (const p of pack.openPromises) add(p.owner, 0.5, `owns open follow-up ${p.key}`, p.ownerId);
   const list = [...by.values()].sort((a, b) => b.score - a.score);
   const top = list[0]?.score || 1;
   return list.slice(0, 3).map((e) => ({ ...e, score: Math.round((e.score / top) * 100) / 100 }));

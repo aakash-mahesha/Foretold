@@ -4,11 +4,11 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
-  SectionMessage, Spinner, Stack, Strong, Text,
+  SectionMessage, Spinner, Stack, Strong, Text, User, UserPicker,
 } from '@forge/react';
 import { call } from './call';
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
-import type { Expert, FixDraft, TriageBrief } from '../core/triage';
+import type { Expert, ExpertResponse, FixDraft, TriageBrief, TriageCase } from '../core/triage';
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
@@ -39,6 +39,64 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+const STATE_LABEL: Record<TriageCase['state'], { text: string; look: 'new' | 'inprogress' | 'moved' | 'success' | 'removed' }> = {
+  new: { text: 'New', look: 'new' },
+  'awaiting-expert': { text: 'Waiting for an expert', look: 'moved' },
+  'awaiting-approval': { text: 'Waiting for the scrum master', look: 'inprogress' },
+  done: { text: 'Done', look: 'success' },
+  dismissed: { text: 'Dismissed', look: 'removed' },
+};
+const ANSWER_LABEL: Record<ExpertResponse['answer'], string> = { same: 'same problem, taking it', related: 'related, different cause', 'not-mine': 'not mine' };
+
+/** The triage case: who is asked, who answered what, and the viewer's own answer buttons. */
+function CaseCard(p: {
+  tcase: TriageCase; me: string; busy: boolean; picking: boolean; suggest?: string;
+  setPicking: (v: boolean) => void; setSuggest: (v?: string) => void; answer: (a: ExpertResponse['answer']) => void;
+}) {
+  const c = p.tcase;
+  const mine = c.responses.find((r) => r.accountId === p.me);
+  const open = c.state === 'awaiting-expert' || c.state === 'awaiting-approval';
+  const isExpert = c.experts.some((e) => e.accountId === p.me);
+  return (
+    <Stack space="space.100">
+      <Inline space="space.100" alignBlock="center">
+        <Text><Strong>Triage case</Strong></Text>
+        <Lozenge appearance={STATE_LABEL[c.state].look}>{STATE_LABEL[c.state].text}</Lozenge>
+      </Inline>
+      <Text size="small"><Strong>Asked</Strong></Text>
+      {c.experts.map((e) => (
+        <Inline key={e.accountId ?? e.name} space="space.100" alignBlock="center" shouldWrap>
+          {e.accountId ? <User accountId={e.accountId} /> : <Text>{e.name}</Text>}
+          <Text size="small">{e.reasons.join('; ')}</Text>
+        </Inline>
+      ))}
+      {c.responses.length ? (
+        <Stack space="space.050">
+          <Text size="small"><Strong>Answers</Strong></Text>
+          {c.responses.map((r) => <Text key={r.accountId} size="small">{`${r.name ?? 'Someone'}: ${ANSWER_LABEL[r.answer]} · ${r.at.slice(0, 16).replace('T', ' ')} UTC`}</Text>)}
+        </Stack>
+      ) : null}
+      {c.state === 'awaiting-approval' && c.owner ? <SectionMessage appearance="success"><Text>{`${c.owner.name ?? 'An expert'} took it. The fix-ticket draft is attached below, ready for the scrum master to approve into a sprint.`}</Text></SectionMessage> : null}
+      {open ? (
+        <Stack space="space.100">
+          <Text size="small">{`${mine ? `Your answer: ${ANSWER_LABEL[mine.answer]}. You can change it.` : isExpert ? 'You were asked: have you seen this before?' : 'Have you seen this before? Your answer is recorded as you.'}`}</Text>
+          <Inline space="space.100" shouldWrap>
+            <Button appearance="primary" isDisabled={p.busy} onClick={() => p.answer('same')}>Same problem, I'll take it</Button>
+            <Button isDisabled={p.busy} onClick={() => p.answer('related')}>Related, different cause</Button>
+            <Button appearance="subtle" isDisabled={p.busy} onClick={() => p.setPicking(!p.picking)}>Not mine…</Button>
+          </Inline>
+          {p.picking ? (
+            <Stack space="space.100">
+              <UserPicker label="Who should look at this instead? (optional)" name="suggest" onChange={(u: any) => p.setSuggest(u?.id ?? undefined)} />
+              <Button isDisabled={p.busy} onClick={() => p.answer('not-mine')}>{p.suggest ? 'Not mine, ask them' : 'Not mine'}</Button>
+            </Stack>
+          ) : null}
+        </Stack>
+      ) : null}
+    </Stack>
+  );
+}
+
 /**
  * Triage: a short brief (capped Forge LLM, else a free template), who to ask, and a draft fix ticket.
  * The brief is written when the issue is created or changed and shown here as stored; opening the panel only
@@ -60,7 +118,26 @@ function Triage() {
     if (r.error || !r.brief) return setError(r.error ?? 'No brief.');
     setBrief({ brief: r.brief, experts: r.experts ?? [], note: r.note });
   };
-  useEffect(() => { getBrief(false); }, []);
+  useEffect(() => { getBrief(false); loadCase(); }, []);
+
+  // ---- triage case: suggested experts answer here (or in Rovo) ----
+  const [tcase, setCase] = useState<TriageCase | null>(null);
+  const [me, setMe] = useState<string>('');
+  const [picking, setPicking] = useState(false);
+  const [suggest, setSuggest] = useState<string | undefined>(undefined);
+  const loadCase = async () => {
+    const r = await call<{ case?: TriageCase | null; me?: string; error?: string }>('getCase');
+    if (r.error) return setError(r.error);
+    setCase(r.case ?? null); setMe(r.me ?? '');
+  };
+  const answer = async (a: ExpertResponse['answer']) => {
+    setBusy('brief'); setError(null);
+    const r = await call<{ case?: TriageCase; draft?: { draft: FixDraft; note?: string }; error?: string }>('respondToTriage', { answer: a, suggest: a === 'not-mine' ? suggest : undefined });
+    setBusy(null);
+    if (r.error || !r.case) return setError(r.error ?? 'Could not record the answer.');
+    setCase(r.case); setPicking(false); setSuggest(undefined);
+    if (r.draft) setDraft(r.draft);
+  };
   const getDraft = async () => {
     setBusy('draft'); setError(null);
     const r = await call<{ draft?: FixDraft; note?: string; error?: string }>('getFixDraft', {});
@@ -81,7 +158,8 @@ function Triage() {
         <Stack space="space.100">
           {brief.brief.text.split('\n').filter(Boolean).map((line, i) => <Text key={i}>{line}</Text>)}
           <Text size="small" color="color.text.subtlest">{`${source(brief.brief)}${brief.note ? ` · ${brief.note}` : ''}`}</Text>
-          {brief.experts.length ? (
+          {tcase ? <CaseCard tcase={tcase} me={me} busy={!!busy} picking={picking} setPicking={setPicking} setSuggest={setSuggest} suggest={suggest} answer={answer} />
+            : brief.experts.length ? (
             <Stack space="space.050">
               <Text><Strong>Who to ask</Strong></Text>
               {brief.experts.map((e) => <Text key={e.name} size="small">{`${e.name} — ${e.reasons.join('; ')}`}</Text>)}

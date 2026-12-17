@@ -47,6 +47,7 @@ modules:
         - get-followup-debt
         - link-related
         - escalate-action-item
+        - respond-to-triage
 
   rovo:mcp:
     - key: deja-vu-mcp
@@ -131,6 +132,27 @@ modules:
           type: boolean
           required: false
           description: Set to true only after the user explicitly agreed to the preview.
+    - key: respond-to-triage
+      name: Answer a triage case
+      function: respond-to-triage-fn
+      actionVerb: UPDATE
+      description: Record the user's own answer to an issue's triage case - same problem (they take it), related, or not mine. Two-step - without confirmed=true it only returns a preview.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The issue being triaged. Leave empty to use the issue being viewed.
+        answer:
+          title: Answer
+          type: string
+          required: true
+          description: One of same, related or not-mine.
+        confirmed:
+          title: Confirmed by the user
+          type: boolean
+          required: false
+          description: Set to true only after the user explicitly agreed to the preview.
     - key: escalate-action-item
       name: Escalate action item
       function: escalate-fn
@@ -205,6 +227,8 @@ modules:
       handler: index.followupDebtAction
     - key: link-related-fn
       handler: index.linkRelatedAction
+    - key: respond-to-triage-fn
+      handler: index.respondToTriageAction
     - key: escalate-fn
       handler: index.escalateAction
     - key: glance-status-fn

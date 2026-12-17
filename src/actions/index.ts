@@ -6,6 +6,8 @@
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
 import { buildEvidence } from '../core/evidence';
 import { escalate, followupDebt, linkAsRelated, related } from '../services/related';
+import { respond } from '../services/cases';
+import { caseForViewer } from '../services/triage';
 
 interface ActionPayload {
   context?: { jira?: { issueKey?: string }; confluence?: { contentId?: string } };
@@ -97,4 +99,26 @@ export async function escalateAction(payload: ActionPayload, context?: ActionCon
     return { preview: true, wouldComment: `On ${actionKey}: mention the assignee, say how long it has been open${contextKey ? ` and that ${contextKey} looks like a repeat` : ''}.`, instruction: 'Nothing has been changed. Show this to the user and call again with confirmed=true only after they explicitly agree.' };
   }
   return { done: true, ...(await escalate(actionKey, contextKey, str(payload.note), who(context))) };
+}
+
+const ANSWERS: Record<string, 'same' | 'related' | 'not-mine'> = {
+  same: 'same', 'same problem': 'same', mine: 'same', take: 'same',
+  related: 'related', different: 'related', 'not-mine': 'not-mine', 'not mine': 'not-mine', no: 'not-mine',
+};
+
+/** An expert's answer to a triage case, recorded as the acting user. Two-step like the other writes. */
+export async function respondToTriageAction(payload: ActionPayload, context?: ActionContext) {
+  const issueKey = str(payload.issueKey) ?? payload.context?.jira?.issueKey;
+  const answer = ANSWERS[(str(payload.answer) ?? '').toLowerCase()];
+  if (!issueKey || !answer) return { error: 'Need the issue (issueKey) and an answer: same, related or not-mine.' };
+  const c = await caseForViewer(issueKey).catch(() => undefined);
+  if (!c) return { error: `${issueKey} has no triage case: Déjà Vu found no earlier history for it.` };
+  const words = { same: `"Same problem, I'll take it" (you become the owner of the fix ticket; the scrum master approves it next)`, related: '"Related, different cause"', 'not-mine': '"Not mine"' }[answer];
+  if (!yes(payload.confirmed)) {
+    return { preview: true, wouldRecord: `On ${issueKey} (now: ${c.state}), record your answer ${words}.`, instruction: 'Nothing has been changed. Show this to the user and call again with confirmed=true only after they explicitly agree.' };
+  }
+  try {
+    const next = await respond(issueKey, who(context), { answer });
+    return { done: true, issueKey, state: next.state, owner: next.owner?.name, answers: next.responses.map((r) => `${r.name ?? 'someone'}: ${r.answer}`) };
+  } catch (e: any) { return { error: String(e?.message ?? e) }; }
 }
