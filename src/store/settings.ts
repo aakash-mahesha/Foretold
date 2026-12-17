@@ -16,6 +16,12 @@ export interface Settings {
   entities: MatchConfig['entities'];
   /** Show the issue badge (glance). It loads on every issue view, so it can be switched off on its own. Default on. */
   badgeEnabled?: boolean;
+  /** Use Forge LLM for triage briefs and fix-ticket drafts (billed to the app developer). Default on; off = free templates. */
+  llmEnabled?: boolean;
+  /** Cap on LLM calls per calendar month; when reached, the free templates are used. Default 200. */
+  llmMonthlyCalls?: number;
+  /** Assumed minutes of meeting time one triage case takes when done in a triage meeting (for the board's estimate). Default 30. */
+  triageMinutesPerCase?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = { jiraProjects: [], confluenceSpaces: [], entities: {} };
@@ -46,6 +52,9 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
   if (input.jiraProjects !== undefined && !arr(input.jiraProjects)) return { ok: false, error: 'jiraProjects must be a list of project keys.' };
   if (input.confluenceSpaces !== undefined && !arr(input.confluenceSpaces)) return { ok: false, error: 'confluenceSpaces must be a list of space keys.' };
   if (input.badgeEnabled !== undefined && typeof input.badgeEnabled !== 'boolean') return { ok: false, error: 'badgeEnabled must be true or false.' };
+  if (input.llmEnabled !== undefined && typeof input.llmEnabled !== 'boolean') return { ok: false, error: 'llmEnabled must be true or false.' };
+  if (input.triageMinutesPerCase !== undefined && !(Number.isInteger(input.triageMinutesPerCase) && input.triageMinutesPerCase >= 0 && input.triageMinutesPerCase <= 480)) return { ok: false, error: 'triageMinutesPerCase must be a whole number of minutes from 0 to 480.' };
+  if (input.llmMonthlyCalls !== undefined && !(Number.isInteger(input.llmMonthlyCalls) && input.llmMonthlyCalls >= 0 && input.llmMonthlyCalls <= 100000)) return { ok: false, error: 'llmMonthlyCalls must be a whole number from 0 to 100000.' };
   const entities: Settings['entities'] = {};
   for (const [name, e] of Object.entries<any>(input.entities ?? {})) {
     if (!e || (e.kind !== 'service' && e.kind !== 'resource')) return { ok: false, error: `entities.${name}.kind must be "service" or "resource".` };
@@ -61,6 +70,9 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
       resolvedFieldName: typeof input.resolvedFieldName === 'string' && input.resolvedFieldName ? input.resolvedFieldName : undefined,
       entities,
       badgeEnabled: input.badgeEnabled === false ? false : undefined,
+      llmEnabled: input.llmEnabled === false ? false : undefined,
+      llmMonthlyCalls: input.llmMonthlyCalls,
+      triageMinutesPerCase: input.triageMinutesPerCase,
     },
   };
 }

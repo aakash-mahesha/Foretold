@@ -1,8 +1,11 @@
 // Resolvers for the issue panel and the admin page (UI Kit -> backend).
 
 import Resolver from '@forge/resolver';
-import { escalate, linkAsRelated, related } from '../services/related';
+import { escalate, linkAsRelated, onlyVisible } from '../services/related';
 import { badgeDetail, queueBadges } from '../services/badge';
+import { analyse, analysisForViewer, briefForViewer, caseForViewer, draftForViewer, readAnalysis, triageBoard } from '../services/triage';
+import { respond } from '../services/cases';
+import { DEFAULT_MONTHLY_CALLS, getUsage } from '../services/llm';
 import { getSettings, getStatus, saveSettings, validateSettings } from '../store/settings';
 import type { Settings } from '../store/settings';
 import { SqlIndex, recentAudit } from '../store/sql';
@@ -15,19 +18,76 @@ const index = new SqlIndex();
 const issueKeyOf = (context: any): string | undefined => context?.extension?.issue?.key;
 const accountOf = (context: any): string => context?.accountId ?? '';
 
-/** Issue panel: everything Déjà Vu knows about this issue. */
+/**
+ * Issue panel: the stored analysis of this issue, filtered to what the viewer can open.
+ * A view never re-runs the match: the analysis is made when the issue is created or changed (trigger),
+ * once on the first view of an issue the trigger never saw, or when someone clicks "Re-check".
+ */
 resolver.define('getRelated', async ({ context }) => {
   const key = issueKeyOf(context);
   if (!key) return { error: 'No issue in context.' };
   try {
-    const state = await ensureIndexed();
-    if (state === 'started' || state === 'running') return { indexing: true };
-    if (state === 'unconfigured') return { unconfigured: true };
-    return { result: await related({ issueKey: key }, 'user') };
+    if (!(await readAnalysis(key))) {
+      const state = await ensureIndexed();
+      if (state === 'started' || state === 'running') return { indexing: true };
+      if (state === 'unconfigured') return { unconfigured: true };
+    }
+    const { analysis, visible } = await analysisForViewer(key);
+    return { result: visible, analysedAt: analysis.at };
   } catch (e: any) {
     console.error('getRelated failed', e);
     return { error: String(e?.message ?? e) };
   }
+});
+
+/** Panel button "Re-check": analyse this issue again now (match and, if the evidence changed, the brief). */
+resolver.define('recheck', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try {
+    const analysis = await analyse(key, { brief: true });
+    return { result: await onlyVisible(analysis.result), analysedAt: analysis.at };
+  } catch (e: any) {
+    console.error('recheck failed', e);
+    return { error: String(e?.message ?? e) };
+  }
+});
+
+/** Triage brief: stored with the analysis (written when the issue was analysed); written now only if missing. */
+resolver.define('getTriageBrief', async ({ payload, context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return (await briefForViewer(key, payload?.create === true)) ?? { missing: true }; }
+  catch (e: any) { console.error('getTriageBrief failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+/** Panel button: draft of the ticket that fixes the root cause. Only a draft: nothing is created here. */
+resolver.define('getFixDraft', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return await draftForViewer(key); }
+  catch (e: any) { console.error('getFixDraft failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+/** Triage card: the case for this issue (state, suggested experts, answers so far). */
+resolver.define('getCase', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return { case: (await caseForViewer(key)) ?? null, me: accountOf(context) }; }
+  catch (e: any) { console.error('getCase failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+/** Triage card buttons: the viewer's own answer. The click is the confirmation; it is recorded as the viewer. */
+resolver.define('respondToTriage', async ({ payload, context }) => {
+  const key = issueKeyOf(context);
+  const answer = payload?.answer;
+  if (!key || !['same', 'related', 'not-mine'].includes(answer)) return { error: 'Choose same, related or not mine.' };
+  try {
+    const c = await respond(key, accountOf(context), { answer, suggest: typeof payload?.suggest === 'string' ? payload.suggest : undefined });
+    // "Same problem": the fix-ticket draft is attached right away, ready for the scrum master.
+    const draft = answer === 'same' ? await draftForViewer(key).catch(() => undefined) : undefined;
+    return { case: c, draft };
+  } catch (e: any) { return { error: String(e?.message ?? e) }; }
 });
 
 /** Panel button: link the selected past occurrences to this issue. The click is the confirmation. */
@@ -55,11 +115,22 @@ resolver.define('getBadgeDetail', async ({ context }) => {
   catch (e: any) { console.error('getBadgeDetail failed', e); return { error: String(e?.message ?? e) }; }
 });
 
+// ---------- triage board (global page) ----------
+
+/** Every triage case the viewer can open, with counts and the time-saved estimate. */
+resolver.define('getBoard', async () => {
+  try { return { board: await triageBoard() }; }
+  catch (e: any) { console.error('getBoard failed', e); return { error: String(e?.message ?? e) }; }
+});
+
 // ---------- admin page ----------
 
 resolver.define('adminStatus', async () => {
-  const [settings, status, kinds, auditRows] = await Promise.all([getSettings(), getStatus(), index.countsByKind().catch(() => ({})), recentAudit(10).catch(() => [])]);
-  return { settings, status, kinds, audit: auditRows, badgeEnabled: settings.badgeEnabled !== false };
+  const [settings, status, kinds, auditRows, llmUsage] = await Promise.all([getSettings(), getStatus(), index.countsByKind().catch(() => ({})), recentAudit(10).catch(() => []), getUsage().catch(() => undefined)]);
+  return {
+    settings, status, kinds, audit: auditRows, badgeEnabled: settings.badgeEnabled !== false,
+    llm: { enabled: settings.llmEnabled !== false, cap: settings.llmMonthlyCalls ?? DEFAULT_MONTHLY_CALLS, usage: llmUsage },
+  };
 });
 
 /** Saves settings; when the badge switch or the indexed projects change, shown glances are brought in line. */

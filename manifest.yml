@@ -24,6 +24,14 @@ modules:
       dynamicProperties:
         function: glance-status-fn
 
+  jira:globalPage:
+    - key: deja-vu-triage
+      resource: board
+      resolver:
+        function: resolver
+      render: native
+      title: Déjà Vu triage
+
   jira:adminPage:
     - key: deja-vu-admin
       resource: admin
@@ -40,13 +48,15 @@ modules:
       conversationStarters:
         - Has this happened before, and why does it keep coming back?
         - What should we do about this now?
-        - What follow-up debt does checkout-api have?
+        - What's in triage today?
       actions:
         - get-evidence
         - find-related
         - get-followup-debt
         - link-related
         - escalate-action-item
+        - respond-to-triage
+        - get-triage
 
   rovo:mcp:
     - key: deja-vu-mcp
@@ -131,6 +141,38 @@ modules:
           type: boolean
           required: false
           description: Set to true only after the user explicitly agreed to the preview.
+    - key: get-triage
+      name: Get triage
+      function: get-triage-fn
+      actionVerb: GET
+      description: Triage status. With no issue - the open triage cases (what is in triage today). With an issue - its case - who to ask and why, answers so far, owner.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: An issue key such as OPS-53 to get that case. Leave empty for all open cases.
+    - key: respond-to-triage
+      name: Answer a triage case
+      function: respond-to-triage-fn
+      actionVerb: UPDATE
+      description: Record the user's own answer to an issue's triage case - same problem (they take it), related, or not mine. Two-step - without confirmed=true it only returns a preview.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The issue being triaged. Leave empty to use the issue being viewed.
+        answer:
+          title: Answer
+          type: string
+          required: true
+          description: One of same, related or not-mine.
+        confirmed:
+          title: Confirmed by the user
+          type: boolean
+          required: false
+          description: Set to true only after the user explicitly agreed to the preview.
     - key: escalate-action-item
       name: Escalate action item
       function: escalate-fn
@@ -184,6 +226,12 @@ modules:
       queue: deja-vu-index
       function: index-worker-fn
 
+  # Forge LLM for triage briefs and fix-ticket drafts (capped per month; free templates otherwise).
+  llm:
+    - key: deja-vu-llm
+      model:
+        - claude
+
   sql:
     - key: main
       engine: mysql
@@ -199,6 +247,10 @@ modules:
       handler: index.followupDebtAction
     - key: link-related-fn
       handler: index.linkRelatedAction
+    - key: get-triage-fn
+      handler: index.getTriageAction
+    - key: respond-to-triage-fn
+      handler: index.respondToTriageAction
     - key: escalate-fn
       handler: index.escalateAction
     - key: glance-status-fn
@@ -218,6 +270,8 @@ resources:
     path: src/frontend/admin.tsx
   - key: glance
     path: src/frontend/glance.tsx
+  - key: board
+    path: src/frontend/board.tsx
   - key: agent-prompt
     path: src/agent
 

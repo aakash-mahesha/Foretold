@@ -29,6 +29,7 @@ export interface Occurrence extends EvidenceItem {
   daysToFix?: number;
   howFixed?: string; // the team's own resolution text
   handledBy?: string;
+  handledById?: string; // Atlassian account id of handledBy
   /** Days until the problem happened again (the next occurrence, or the item being asked about). */
   cameBackAfterDays?: number;
   /** Follow-up action items from this occurrence that are still open. */
@@ -40,6 +41,7 @@ export interface PromiseItem {
   title: string;
   url: string;
   owner: string;
+  ownerId?: string; // Atlassian account id of owner
   openDays: number;
   dueDate?: string;
   overdueDays?: number;
@@ -139,7 +141,7 @@ export function buildEvidence(res: RelatedResult, opts: { limit?: number } = {})
       const fromKey = d.via?.match(KEY)?.[0];
       // The problem came back while this was open: the item asked about is itself a repeat, and it happened after the promise.
       const openDuringRepeat = repeats.length > 0 && q.occurredAt > d.occurredAt;
-      return { key: d.key, title: d.title, url: d.url, owner: d.assignee?.name ?? 'unassigned', openDays: d.ageDays, dueDate: d.dueDate, overdueDays: d.overdueDays, fromKey, openDuringRepeat };
+      return { key: d.key, title: d.title, url: d.url, owner: d.assignee?.name ?? 'unassigned', ownerId: d.assignee?.accountId, openDays: d.ageDays, dueDate: d.dueDate, overdueDays: d.overdueDays, fromKey, openDuringRepeat };
     });
 
   const timeline = [...repeats.map((h) => h.occurredAt), ...(repeats.length ? [q.occurredAt] : [])];
@@ -151,6 +153,7 @@ export function buildEvidence(res: RelatedResult, opts: { limit?: number } = {})
       daysToFix: h.resolvedAt ? Math.max(0, daysBetween(h.occurredAt, h.resolvedAt)) : undefined,
       howFixed: h.resolution,
       handledBy: h.assignee?.name,
+      handledById: h.assignee?.accountId,
       cameBackAfterDays: timeline[i + 1] ? daysBetween(h.occurredAt, timeline[i + 1]) : undefined,
       openFollowUps: promises.filter((p) => p.fromKey === h.key).map((p) => p.key),
     };
