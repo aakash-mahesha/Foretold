@@ -95,7 +95,7 @@ export interface DebtItem extends Hit {
 }
 
 export interface RelatedResult {
-  query: { id: string; key: string; title: string; kind: DocKind; occurredAt: string; services: string[] };
+  query: { id: string; key: string; title: string; url: string; kind: DocKind; occurredAt: string; services: string[] };
   recurrence: { count: number; last90Days: number; firstSeen?: string; items: Hit[] };
   debt: DebtItem[];
   postmortems: Hit[]; // reviews and postmortem pages: how it was handled before
@@ -393,7 +393,7 @@ export async function findRelated(q: Stored, index: IndexReader, opts: FindOptio
 
   const last90 = recurrenceHits.filter((h) => days(asOf, h.occurredAt) <= 90).length;
   return {
-    query: { id: q.doc.id, key: q.doc.key, title: q.doc.title, kind: q.doc.kind, occurredAt: q.doc.occurredAt, services: q.doc.services },
+    query: { id: q.doc.id, key: q.doc.key, title: q.doc.title, url: q.doc.url, kind: q.doc.kind, occurredAt: q.doc.occurredAt, services: q.doc.services },
     recurrence: {
       count: recurrenceHits.length ? recurrenceHits.length + 1 : 0,
       last90Days: recurrenceHits.length ? last90 + 1 : 0,

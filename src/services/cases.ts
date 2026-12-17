@@ -12,6 +12,7 @@ import { kvs, WhereConditions } from '@forge/kvs';
 import type { Expert, ExpertResponse, TriageCase } from '../core/triage';
 import { jira } from '../ingest/clients';
 import { audit } from '../store/sql';
+import { getSettings } from '../store/settings';
 
 const PREFIX = 'triage-case:';
 const KEY = (issueKey: string) => `${PREFIX}${issueKey}`;
@@ -42,20 +43,18 @@ export async function listCases(max = 500): Promise<TriageCase[]> {
  * Open the case for an issue with history, or refresh its suggested experts while nobody has answered yet.
  * A case that is done or dismissed is left alone.
  */
-export async function openCase(issueKey: string, experts: Expert[]): Promise<TriageCase> {
+export async function openCase(issueKey: string, experts: Expert[], summary: TriageCase['summary']): Promise<TriageCase> {
   const now = new Date().toISOString();
   const c = await getCase(issueKey);
   if (!c) {
-    const fresh: TriageCase = { issueKey, state: 'awaiting-expert', experts, responses: [], createdAt: now, updatedAt: now };
+    const fresh: TriageCase = { issueKey, summary, state: 'awaiting-expert', experts, responses: [], createdAt: now, updatedAt: now };
     await saveCase(fresh);
     return fresh;
   }
-  if (c.state === 'awaiting-expert' && !c.responses.length) {
-    const next = { ...c, experts };
-    await saveCase(next);
-    return next;
-  }
-  return c;
+  const next = { ...c, summary, experts: c.state === 'awaiting-expert' && !c.responses.length ? experts : c.experts };
+  if (JSON.stringify(next) === JSON.stringify(c)) return c; // nothing changed: no write
+  await saveCase(next);
+  return next;
 }
 
 export interface RespondInput {
@@ -101,4 +100,31 @@ export async function respond(issueKey: string, accountId: string, input: Respon
   await audit(accountId, 'triage-response', issueKey, { answer: input.answer, suggest: response.suggest, state: next.state }).catch((e) => console.warn('deja-vu: audit failed', e));
   console.info(`deja-vu: triage ${issueKey}: ${name ?? accountId} answered ${input.answer} -> ${next.state}`);
   return next;
+}
+
+export const DEFAULT_MINUTES_PER_CASE = 30;
+
+export interface Board {
+  cases: TriageCase[];
+  counts: Record<TriageCase['state'], number>;
+  /** Cases an expert took without a meeting (awaiting approval or done). */
+  settled: number;
+  minutesPerCase: number;
+  hoursSaved: number; // settled × minutesPerCase, an estimate from that stated assumption
+  hidden: number; // cases on issues this viewer cannot open (left out)
+  site: string; // for links when a case has no summary yet
+}
+
+/** The triage board for one viewer: only cases on issues they can open. */
+export async function boardFor(fill?: (c: TriageCase) => Promise<TriageCase>): Promise<Board> {
+  const [listed, settings, site] = await Promise.all([listCases(), getSettings(), jira.baseUrl()]);
+  // Cases opened before summaries existed get one now, once (it is then stored with the case).
+  const all = fill ? await Promise.all(listed.map((c) => (c.summary ? c : fill(c).catch(() => c)))) : listed;
+  const ok = all.length ? await jira.visibleKeys(all.map((c) => c.issueKey)) : new Set<string>();
+  const cases = all.filter((c) => ok.has(c.issueKey));
+  const counts = { new: 0, 'awaiting-expert': 0, 'awaiting-approval': 0, done: 0, dismissed: 0 } as Board['counts'];
+  for (const c of cases) counts[c.state]++;
+  const settled = counts['awaiting-approval'] + counts.done;
+  const minutesPerCase = settings.triageMinutesPerCase ?? DEFAULT_MINUTES_PER_CASE;
+  return { cases, counts, settled, minutesPerCase, hoursSaved: Math.round((settled * minutesPerCase) / 6) / 10, hidden: all.length - cases.length, site };
 }

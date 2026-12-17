@@ -20,7 +20,8 @@ import { briefPrompt, draftPrompt, interimExperts, parseDraft, templateBrief, te
 import type { Expert, FixDraft, TriageBrief } from '../core/triage';
 import { onlyVisible, related } from './related';
 import { ask } from './llm';
-import { getCase, openCase } from './cases';
+import { boardFor, getCase, openCase } from './cases';
+import type { Board } from './cases';
 import type { TriageCase } from '../core/triage';
 
 export interface BriefResult { brief: TriageBrief; experts: Expert[]; note?: string }
@@ -49,6 +50,11 @@ function evidenceFp(pack: EvidencePack): string {
 }
 
 const hasHistory = (r: RelatedResult) => r.recurrence.count > 0 || r.debt.length > 0;
+
+/** What the triage board lists for a case. */
+function caseSummary(pack: EvidencePack, r: RelatedResult): TriageCase['summary'] {
+  return { title: pack.subject.title, url: r.query.url, kind: pack.subject.kind, occurrence: pack.pattern?.occurrence ?? 0, openPromises: pack.openPromises.map((x) => x.key), services: pack.subject.services };
+}
 
 async function writeBrief(pack: EvidencePack): Promise<BriefResult> {
   const experts = interimExperts(pack);
@@ -98,7 +104,7 @@ export async function analyse(issueKey: string, opts: { brief: boolean }): Promi
   const next: Analysis = { at: new Date().toISOString(), result, evidenceFp: fp, brief: keep(prev?.brief), draft: keep(prev?.draft) };
   if (opts.brief && hasHistory(result) && !next.brief) next.brief = await writeBrief(pack);
   await kvs.set(KEY(issueKey), next);
-  if (hasHistory(result)) await openCase(issueKey, interimExperts(pack)).catch((e) => console.warn(`deja-vu: could not open the triage case for ${issueKey}`, e));
+  if (hasHistory(result)) await openCase(issueKey, interimExperts(pack), caseSummary(pack, result)).catch((e) => console.warn(`deja-vu: could not open the triage case for ${issueKey}`, e));
   console.info(`deja-vu: analysed ${issueKey}: ${result.recurrence.count ? `occurrence #${result.recurrence.count}` : 'no repeat'}, ${result.debt.length} open promises, brief ${next.brief ? (next.brief === prev?.brief ? 'kept' : next.brief.brief.source) : 'none'}`);
   return next;
 }
@@ -141,8 +147,14 @@ export async function draftForViewer(issueKey: string): Promise<DraftResult> {
 /** The triage case for the panel card: opened from the stored analysis if the issue has history and none exists yet. */
 export async function caseForViewer(issueKey: string): Promise<TriageCase | undefined> {
   const existing = await getCase(issueKey);
-  if (existing) return existing;
+  if (existing?.summary) return existing;
   const { analysis } = await analysisForViewer(issueKey);
-  if (!hasHistory(analysis.result)) return undefined;
-  return openCase(issueKey, interimExperts(buildEvidence(analysis.result)));
+  if (!hasHistory(analysis.result)) return existing;
+  const pack = buildEvidence(analysis.result);
+  return openCase(issueKey, interimExperts(pack), caseSummary(pack, analysis.result));
+}
+
+/** The triage board, with summaries filled in for cases opened before summaries existed. */
+export async function triageBoard(): Promise<Board> {
+  return boardFor(async (c) => (await caseForViewer(c.issueKey)) ?? c);
 }
