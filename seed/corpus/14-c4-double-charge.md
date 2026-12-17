@@ -80,6 +80,7 @@ due: 2026-03-27
 assignee: checkout
 reporter: checkout
 status: done
+resolved: 2026-03-25T12:00
 priority: Medium
 service: payments-api
 labels: [postmortem-action, payments]
