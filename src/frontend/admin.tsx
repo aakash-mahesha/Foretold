@@ -10,6 +10,7 @@ interface AdminData {
   kinds: Record<string, number>;
   audit: { at: string; account_id: string; action: string; target: string }[];
   badgeEnabled: boolean;
+  llm?: { enabled: boolean; cap: number; usage?: { month: string; calls: number; inputTokens: number; outputTokens: number; credits: number; refused: number } };
 }
 
 const App = () => {
@@ -69,6 +70,12 @@ const App = () => {
         <Inline space="space.100">
           <Button onClick={toggleBadge}>{data.badgeEnabled ? 'Turn badge off' : 'Turn badge on'}</Button>
         </Inline>
+      </Stack>
+
+      <Stack space="space.100">
+        <Heading size="small">Triage AI (Forge LLM)</Heading>
+        <Text>{data.llm ? `${data.llm.enabled ? 'On' : 'Off'} · ${data.llm.usage?.calls ?? 0} of ${data.llm.cap} calls used in ${data.llm.usage?.month ?? 'this month'} · ${(data.llm.usage?.inputTokens ?? 0) + (data.llm.usage?.outputTokens ?? 0)} tokens · ${data.llm.usage?.credits ?? 0} credits${data.llm.usage?.refused ? ` · ${data.llm.usage.refused} calls used the free template instead` : ''}` : 'Not available.'}</Text>
+        <Text size="small">Triage briefs and fix-ticket drafts use Forge LLM, billed to the app developer. Set "llmEnabled": false or a different "llmMonthlyCalls" in the settings below; when off or over the cap, a free template is used.</Text>
       </Stack>
 
       <Stack space="space.100">
