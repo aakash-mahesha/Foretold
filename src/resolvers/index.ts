@@ -3,7 +3,7 @@
 import Resolver from '@forge/resolver';
 import { escalate, linkAsRelated, onlyVisible } from '../services/related';
 import { badgeDetail, queueBadges } from '../services/badge';
-import { analyse, analysisForViewer, briefForViewer, caseForViewer, draftForViewer, readAnalysis } from '../services/triage';
+import { analyse, analysisForViewer, briefForViewer, caseForViewer, draftForViewer, readAnalysis, triageBoard } from '../services/triage';
 import { respond } from '../services/cases';
 import { DEFAULT_MONTHLY_CALLS, getUsage } from '../services/llm';
 import { getSettings, getStatus, saveSettings, validateSettings } from '../store/settings';
@@ -113,6 +113,14 @@ resolver.define('getBadgeDetail', async ({ context }) => {
   if (!key) return { error: 'No issue in context.' };
   try { return { detail: await badgeDetail(key) }; }
   catch (e: any) { console.error('getBadgeDetail failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+// ---------- triage board (global page) ----------
+
+/** Every triage case the viewer can open, with counts and the time-saved estimate. */
+resolver.define('getBoard', async () => {
+  try { return { board: await triageBoard() }; }
+  catch (e: any) { console.error('getBoard failed', e); return { error: String(e?.message ?? e) }; }
 });
 
 // ---------- admin page ----------

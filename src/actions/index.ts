@@ -7,7 +7,7 @@ import type { DebtItem, Hit, RelatedResult } from '../core/match';
 import { buildEvidence } from '../core/evidence';
 import { escalate, followupDebt, linkAsRelated, related } from '../services/related';
 import { respond } from '../services/cases';
-import { caseForViewer } from '../services/triage';
+import { caseForViewer, triageBoard } from '../services/triage';
 
 interface ActionPayload {
   context?: { jira?: { issueKey?: string }; confluence?: { contentId?: string } };
@@ -120,5 +120,28 @@ export async function respondToTriageAction(payload: ActionPayload, context?: Ac
   try {
     const next = await respond(issueKey, who(context), { answer });
     return { done: true, issueKey, state: next.state, owner: next.owner?.name, answers: next.responses.map((r) => `${r.name ?? 'someone'}: ${r.answer}`) };
+  } catch (e: any) { return { error: String(e?.message ?? e) }; }
+}
+
+/** "What's in triage today?" (no issue) or "Who should take OPS-53?" (one issue). Read-only. */
+export async function getTriageAction(payload: ActionPayload) {
+  const issueKey = str(payload.issueKey) ?? payload.context?.jira?.issueKey;
+  try {
+    if (issueKey) {
+      const c = await caseForViewer(issueKey);
+      if (!c) return { issueKey, triage: 'No triage case: Déjà Vu found no earlier history for this issue.' };
+      return {
+        issueKey, title: c.summary?.title, state: c.state, occurrence: c.summary?.occurrence, openPromises: c.summary?.openPromises,
+        whoToAsk: c.experts.map((e) => ({ name: e.name, why: e.reasons })), owner: c.owner?.name,
+        answers: c.responses.map((r) => ({ name: r.name, answer: r.answer, at: r.at.slice(0, 16) })),
+      };
+    }
+    const b = await triageBoard();
+    const open = b.cases.filter((c) => c.state === 'awaiting-expert' || c.state === 'awaiting-approval' || c.state === 'new');
+    return {
+      waitingForExpert: b.counts['awaiting-expert'] + b.counts.new, waitingForScrumMaster: b.counts['awaiting-approval'], done: b.counts.done,
+      openCases: open.slice(0, 15).map((c) => ({ key: c.issueKey, title: c.summary?.title, occurrence: c.summary?.occurrence, state: c.state, asked: c.experts.map((e) => e.name), owner: c.owner?.name, lastActivity: c.updatedAt.slice(0, 16) })),
+      estimate: `${b.hoursSaved} meeting hours saved (${b.settled} cases settled without a meeting x ${b.minutesPerCase} minutes, an assumption)`,
+    };
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
 }

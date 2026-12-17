@@ -51,6 +51,8 @@ export interface FixDraft {
 
 export interface TriageCase {
   issueKey: string;
+  /** Small summary for lists (the triage board), refreshed whenever the issue is analysed. */
+  summary?: { title: string; url: string; kind: string; occurrence: number; openPromises: string[]; services: string[] };
   state: TriageState;
   experts: Expert[];
   brief?: TriageBrief;
