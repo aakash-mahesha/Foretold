@@ -10,7 +10,7 @@ import { affectedBadges, clearBadge, computeBadge, isBadgeJob, queueBadges, runB
 import { analyse } from './services/triage';
 import { indexIssue, indexPage, runCrawl, startCrawl } from './ingest/indexer';
 import type { CrawlJob } from './ingest/indexer';
-import { getSettings, getStatus } from './store/settings';
+import { crawlIsLive, getSettings, getStatus } from './store/settings';
 
 /**
  * avi:jira:created:issue / updated / deleted. The issue is re-read over REST (the payload shape is not relied on).
@@ -66,7 +66,7 @@ export async function indexWorker(event: any): Promise<void> {
 /** Daily: re-index what changed in the last two days (events can be missed). */
 export async function dailySweep(): Promise<void> {
   const st = await getStatus();
-  if (st.state === 'running') return;
+  if (crawlIsLive(st)) return; // a stale "running" left by a crawl that died must not block the sweep forever
   await startCrawl('recent');
 }
 

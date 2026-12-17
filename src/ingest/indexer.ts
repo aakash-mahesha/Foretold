@@ -6,7 +6,7 @@ import type { Mapped } from '../core/doc';
 import { extractFeatures } from '../core/features';
 import type { Stored } from '../core/match';
 import { SqlIndex } from '../store/sql';
-import { getStatus, matchConfig, setStatus } from '../store/settings';
+import { crawlIsLive, getStatus, matchConfig, setStatus } from '../store/settings';
 import type { Settings } from '../store/settings';
 import { confluence, jira } from './clients';
 import { queueBadges } from '../services/badge';
@@ -63,8 +63,10 @@ export interface CrawlJob {
   phase: 'jira' | 'confluence';
   nextPageToken?: string;
   spaceIdx?: number;
-  start?: number;
+  start?: number; // no longer used (offset paging); kept so jobs queued by older versions still parse
   cursor?: string;
+  /** recent mode: page ids already read in this crawl, so a repeating API can never loop. */
+  seen?: string[];
   counts?: { issues: number; pages: number; errors: number };
 }
 
@@ -72,7 +74,7 @@ export interface CrawlJob {
 export async function ensureIndexed(): Promise<'ready' | 'started' | 'running' | 'unconfigured'> {
   const [stats, status, { settings }] = await Promise.all([index.stats(), getStatus(), matchConfig()]);
   if (stats.n > 0) return 'ready';
-  if (status.state === 'running' && status.startedAt && Date.now() - new Date(status.startedAt).getTime() < 30 * 60_000) return 'running';
+  if (crawlIsLive(status)) return 'running';
   if (!settings.jiraProjects.length && !settings.confluenceSpaces.length) return 'unconfigured';
   await startCrawl('full');
   return 'started';
@@ -81,7 +83,7 @@ export async function ensureIndexed(): Promise<'ready' | 'started' | 'running' |
 /** Starts a crawl unless one is already running (two crawls at once fight over the same rows). */
 export async function startCrawl(mode: 'full' | 'recent'): Promise<boolean> {
   const st = await getStatus();
-  if (st.state === 'running' && st.startedAt && Date.now() - new Date(st.startedAt).getTime() < 30 * 60_000) {
+  if (crawlIsLive(st)) {
     console.info(`deja-vu: ${mode} crawl not started, one is already running`);
     return false;
   }
@@ -93,7 +95,21 @@ export async function startCrawl(mode: 'full' | 'recent'): Promise<boolean> {
 
 const BUDGET_MS = 780_000; // leave head room under the 900 s consumer limit
 
+/**
+ * One crawl step from the queue. Any error ends the crawl as "failed" with the error shown on the admin page,
+ * instead of leaving a "running" status behind. Not rethrown: a retried step would only repeat the failure.
+ */
 export async function runCrawl(job: CrawlJob): Promise<void> {
+  try { await crawlStep(job); }
+  catch (e: any) {
+    const lastError = String(e?.message ?? e).slice(0, 300);
+    console.error(`deja-vu: ${job.mode} crawl failed in the ${job.phase} phase`, e);
+    const st = await getStatus();
+    await setStatus({ ...st, state: 'failed', finishedAt: new Date().toISOString(), errors: (job.counts?.errors ?? st.errors) + 1, lastError });
+  }
+}
+
+async function crawlStep(job: CrawlJob): Promise<void> {
   const started = Date.now();
   const { cfg, site, settings } = await matchConfig();
   const counts = job.counts ?? { issues: 0, pages: 0, errors: 0 };
@@ -120,20 +136,26 @@ export async function runCrawl(job: CrawlJob): Promise<void> {
       for (const issue of page.issues) { await save(mapJiraIssue(issue, site, cfg)); counts.issues++; }
       token = page.nextPageToken;
     } while (token);
-    job = { mode: job.mode, phase: 'confluence', spaceIdx: 0, start: 0 };
+    job = { mode: job.mode, phase: 'confluence', spaceIdx: 0 };
     await setStatus({ ...(await getStatus()), issues: counts.issues, errors: counts.errors });
   }
 
   if (job.phase === 'confluence' && settings.confluenceSpaces.length) {
     if (job.mode === 'recent') {
-      for (let start = job.start ?? 0; ; start += 25) {
-        if (Date.now() - started > BUDGET_MS) return resume({ ...job, start });
-        const page = await confluence.recentlyModifiedIds(settings.confluenceSpaces, 2, start);
-        for (const id of page.ids) {
+      const seen = new Set(job.seen ?? []);
+      let cursor = job.cursor;
+      for (;;) {
+        if (Date.now() - started > BUDGET_MS) return resume({ ...job, cursor, seen: [...seen] });
+        const page = await confluence.recentlyModifiedIds(settings.confluenceSpaces, 2, cursor);
+        const fresh = page.ids.filter((id) => !seen.has(id));
+        for (const id of fresh) {
+          seen.add(id);
           try { await save(mapConfluencePage(await confluence.page(id), site, cfg)); counts.pages++; }
           catch (e: any) { counts.errors++; lastError = String(e?.message ?? e).slice(0, 300); }
         }
-        if (page.size < 25) break;
+        // Stop at the last page, when a page brings nothing new (the API repeating itself), or once all are read.
+        if (!page.next || !fresh.length || seen.size >= page.total) break;
+        cursor = page.next;
       }
     } else {
       for (let i = job.spaceIdx ?? 0; i < settings.confluenceSpaces.length; i++) {
@@ -144,6 +166,8 @@ export async function runCrawl(job: CrawlJob): Promise<void> {
           try { page = await confluence.pages(settings.confluenceSpaces[i], cursor); }
           catch (e: any) { counts.errors++; lastError = String(e?.message ?? e).slice(0, 300); break; }
           for (const p of page.results) { await save(mapConfluencePage(p, site, cfg)); counts.pages++; }
+          // Same guard as above: an empty page or a cursor that does not move would page forever.
+          if (!page.results.length || page.next === cursor) break;
           cursor = page.next;
         } while (cursor);
       }
