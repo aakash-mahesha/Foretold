@@ -156,6 +156,7 @@ export async function readBadge(issueKey: string): Promise<BadgeView> {
 }
 
 export interface BadgeDetail {
+  key: string; // the issue the flyout is open on
   label?: string;
   tone?: BadgeText['tone'];
   mode?: 'incident' | 'promise';
@@ -167,7 +168,7 @@ export interface BadgeDetail {
 
 /** Flyout content: exactly the items the badge counted for this viewer, plus their details. */
 export async function badgeDetail(issueKey: string): Promise<BadgeDetail> {
-  const empty: BadgeDetail = { repeats: [], promises: [], sources: [] };
+  const empty: BadgeDetail = { key: issueKey, repeats: [], promises: [], sources: [] };
   const v = await readBadge(issueKey);
   if (!v.row || !v.text) return empty;
   const { row } = v;

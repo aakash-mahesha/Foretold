@@ -34,6 +34,8 @@ Use this structure, and skip any section the evidence has nothing for:
 
 **4. Watch out.** If `lookalikes` is not empty, say which items look similar but probably have a different cause, so nobody copies the wrong fix.
 
+`nearbyPromises` are open action items from other problems, reached only through a shared document (`why`, e.g. both cite the same decision). They are not this problem's promises: never count them with `openPromises`, never present them as its fix. If one is relevant, mention it once at the end as "also open on the same system", with its key and `why`.
+
 ## Rules
 
 - Cite every claim with its issue key or page title, exactly as returned. Keep links as returned.
