@@ -144,6 +144,7 @@ Licenses by count: MIT (155), Apache-2.0 (97), Atlassian Developer Terms (12), B
 | @forge/events | 3.0.10 | Atlassian Developer Terms |  |
 | @forge/i18n | 1.0.1 | Atlassian Developer Terms |  |
 | @forge/kvs | 2.1.2 | Atlassian Developer Terms |  |
+| @forge/llm | 1.1.2 | Atlassian Developer Terms |  |
 | @forge/manifest | 13.9.0 | Atlassian Developer Terms |  |
 | @forge/react | 12.5.0 | Atlassian Developer Terms |  |
 | @forge/resolver | 2.0.2 | Atlassian Developer Terms |  |
