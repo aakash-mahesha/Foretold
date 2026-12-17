@@ -139,10 +139,17 @@ export const confluence = {
   },
 
   /** Ids of pages changed in the last N days in the given spaces (v1 search is still supported). */
-  async recentlyModifiedIds(spaceKeys: string[], sinceDays: number, start: number): Promise<{ ids: string[]; size: number }> {
+  /**
+   * One page of pages modified in the last N days. Pages by cursor: this search ignores `start` and returns the
+   * first page again for any offset, so paging by offset never ends. `next` is the cursor for the following page.
+   */
+  async recentlyModifiedIds(spaceKeys: string[], sinceDays: number, cursor?: string): Promise<{ ids: string[]; next?: string; total: number }> {
     const cql = `type=page AND space IN (${spaceKeys.map((k) => `"${k.replace(/"/g, '')}"`).join(',')}) AND lastmodified >= now("-${sinceDays | 0}d")`;
-    const r = await json(await api.asApp().requestConfluence(route`/wiki/rest/api/search?cql=${cql}&limit=25&start=${start}`, { headers: { Accept: 'application/json' } }), 'search recent pages');
+    const r = await json(await api.asApp().requestConfluence(cursor
+      ? route`/wiki/rest/api/search?cql=${cql}&limit=25&cursor=${cursor}`
+      : route`/wiki/rest/api/search?cql=${cql}&limit=25`, { headers: { Accept: 'application/json' } }), 'search recent pages');
     const ids = (r.results ?? []).map((x: any) => String(x.content?.id ?? '')).filter(Boolean);
-    return { ids, size: (r.results ?? []).length };
+    const next = r._links?.next ? new URL(r._links.next, 'https://x').searchParams.get('cursor') ?? undefined : undefined;
+    return { ids, next, total: Number(r.totalSize ?? r.size ?? ids.length) };
   },
 };
