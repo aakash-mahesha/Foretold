@@ -7,6 +7,7 @@
 import { kvs } from '@forge/kvs';
 import { SqlIndex, badgeStore, ensureSchema } from './store/sql';
 import { affectedBadges, clearBadge, computeBadge, isBadgeJob, queueBadges, runBadgeJob } from './services/badge';
+import { analyse } from './services/triage';
 import { indexIssue, indexPage, runCrawl, startCrawl } from './ingest/indexer';
 import type { CrawlJob } from './ingest/indexer';
 import { getSettings, getStatus } from './store/settings';
@@ -29,6 +30,7 @@ export async function onIssueEvent(event: any): Promise<void> {
       const affected = stored ? (await affectedBadges(stored)).filter((x) => x !== id) : [];
       await badgeStore.remove(id);
       await index.remove(id);
+      await kvs.delete(`analysis:${key}`).catch(() => undefined);
       await queueBadges({ ids: affected });
       console.info(`deja-vu: removed ${key}`);
       return;
@@ -38,17 +40,11 @@ export async function onIssueEvent(event: any): Promise<void> {
     if (outcome === 'out-of-scope') { await clearBadge(id).catch(() => undefined); return; } // no badge outside scope
     if (outcome === 'unchanged') { console.info(`deja-vu: ${key} unchanged, skipped`); return; } // one small read, done
     console.info(`deja-vu: ${key} re-indexed`);
-    const res = await computeBadge(id).catch((e) => { console.error(`deja-vu: badge ${key} failed`, e); return undefined; });
+    await computeBadge(id).catch((e) => console.error(`deja-vu: badge ${key} failed`, e));
     const [stored] = await new SqlIndex().load([id]);
     if (stored) await queueBadges({ ids: (await affectedBadges(stored)).filter((x) => x !== id) });
-    if (!res || !String(event?.eventType ?? '').includes('created')) return;
-    const summary = {
-      at: new Date().toISOString(), occurrence: res.recurrence.count, last90Days: res.recurrence.last90Days,
-      repeats: res.recurrence.items.map((h) => h.key), openFollowUps: res.debt.map((d) => `${d.key} (${d.ageDays}d, ${d.assignee?.name ?? 'unassigned'})`),
-      readFirst: res.background.slice(0, 3).map((h) => h.title),
-    };
-    await kvs.set(`match:${key}`, summary);
-    console.info(`deja-vu: ${key} -> ${summary.occurrence ? `occurrence #${summary.occurrence} (${summary.last90Days} in 90d), repeats ${summary.repeats.join(', ')}` : 'no repeat'}; open follow-ups: ${summary.openFollowUps.join(', ') || 'none'}; read first: ${summary.readFirst.join(' | ')}`);
+    // The stored analysis the panel shows (match + triage brief). Made here, on create or change, never on a view.
+    await analyse(String(key), { brief: true }).catch((e) => console.error(`deja-vu: analysis of ${key} failed`, e));
   } catch (e) { console.error(`deja-vu: issue ${key} event failed`, e); }
 }
 

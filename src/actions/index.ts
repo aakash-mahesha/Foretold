@@ -5,6 +5,8 @@
 
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
 import { buildEvidence } from '../core/evidence';
+import { respond } from '../services/cases';
+import { caseForViewer, triageBoard } from '../services/triage';
 import { escalate, fixDidNotStick, followupDebt, linkAsRelated, related } from '../services/related';
 
 interface ActionPayload {
@@ -99,4 +101,49 @@ export async function escalateAction(payload: ActionPayload, context?: ActionCon
     return { preview: true, wouldComment: `On ${actionKey}: mention the assignee, say how long it has been open${contextKey ? ` and that ${contextKey} looks like a repeat` : ''}.`, instruction: 'Nothing has been changed. Show this to the user and call again with confirmed=true only after they explicitly agree.' };
   }
   return { done: true, ...(await escalate(actionKey, contextKey, str(payload.note), who(context))) };
+}
+
+const ANSWERS: Record<string, 'same' | 'related' | 'not-mine'> = {
+  same: 'same', 'same problem': 'same', mine: 'same', take: 'same',
+  related: 'related', different: 'related', 'not-mine': 'not-mine', 'not mine': 'not-mine', no: 'not-mine',
+};
+
+/** An expert's answer to a triage case, recorded as the acting user. Two-step like the other writes. */
+export async function respondToTriageAction(payload: ActionPayload, context?: ActionContext) {
+  const issueKey = str(payload.issueKey) ?? payload.context?.jira?.issueKey;
+  const answer = ANSWERS[(str(payload.answer) ?? '').toLowerCase()];
+  if (!issueKey || !answer) return { error: 'Need the issue (issueKey) and an answer: same, related or not-mine.' };
+  const c = await caseForViewer(issueKey).catch(() => undefined);
+  if (!c) return { error: `${issueKey} has no triage case: Déjà Vu found no earlier history for it.` };
+  const words = { same: `"Same problem, I'll take it" (you become the owner of the fix ticket; the scrum master approves it next)`, related: '"Related, different cause"', 'not-mine': '"Not mine"' }[answer];
+  if (!yes(payload.confirmed)) {
+    return { preview: true, wouldRecord: `On ${issueKey} (now: ${c.state}), record your answer ${words}.`, instruction: 'Nothing has been changed. Show this to the user and call again with confirmed=true only after they explicitly agree.' };
+  }
+  try {
+    const next = await respond(issueKey, who(context), { answer });
+    return { done: true, issueKey, state: next.state, owner: next.owner?.name, answers: next.responses.map((r) => `${r.name ?? 'someone'}: ${r.answer}`) };
+  } catch (e: any) { return { error: String(e?.message ?? e) }; }
+}
+
+/** "What's in triage today?" (no issue) or "Who should take OPS-53?" (one issue). Read-only. */
+export async function getTriageAction(payload: ActionPayload) {
+  const issueKey = str(payload.issueKey) ?? payload.context?.jira?.issueKey;
+  try {
+    if (issueKey) {
+      const c = await caseForViewer(issueKey);
+      if (!c) return { issueKey, triage: 'No triage case: Déjà Vu found no earlier history for this issue.' };
+      return {
+        issueKey, title: c.summary?.title, state: c.state, occurrence: c.summary?.occurrence, openPromises: c.summary?.openPromises,
+        whoToAsk: c.experts.map((e) => ({ name: e.name, why: e.reasons })), owner: c.owner?.name,
+        answers: c.responses.map((r) => ({ name: r.name, answer: r.answer, at: r.at.slice(0, 16) })),
+      };
+    }
+    const b = await triageBoard();
+    const open = b.cases.filter((c) => c.state === 'awaiting-expert' || c.state === 'awaiting-approval' || c.state === 'new');
+    return {
+      waitingForExpert: b.counts['awaiting-expert'] + b.counts.new, waitingForScrumMaster: b.counts['awaiting-approval'], done: b.counts.done,
+      openCases: open.slice(0, 15).map((c) => ({ key: c.issueKey, title: c.summary?.title, occurrence: c.summary?.occurrence, state: c.state, asked: c.experts.map((e) => e.name), owner: c.owner?.name, lastActivity: c.updatedAt.slice(0, 16) })),
+      estimate: `${b.hoursSaved} meeting hours saved (${b.settled} cases settled without a meeting x ${b.minutesPerCase} minutes, an assumption)`,
+    };
+  } catch (e: any) { return { error: String(e?.message ?? e) }; }
 }

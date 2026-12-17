@@ -4,10 +4,11 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
-  SectionMessage, Spinner, Stack, Text,
+  SectionMessage, Spinner, Stack, Strong, Text, User, UserPicker,
 } from '@forge/react';
 import { call } from './call';
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
+import type { Expert, ExpertResponse, FixDraft, TriageBrief, TriageCase } from '../core/triage';
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
@@ -38,6 +39,152 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+const STATE_LABEL: Record<TriageCase['state'], { text: string; look: 'new' | 'inprogress' | 'moved' | 'success' | 'removed' }> = {
+  new: { text: 'New', look: 'new' },
+  'awaiting-expert': { text: 'Waiting for an expert', look: 'moved' },
+  'awaiting-approval': { text: 'Waiting for the scrum master', look: 'inprogress' },
+  done: { text: 'Done', look: 'success' },
+  dismissed: { text: 'Dismissed', look: 'removed' },
+};
+const ANSWER_LABEL: Record<ExpertResponse['answer'], string> = { same: 'same problem, taking it', related: 'related, different cause', 'not-mine': 'not mine' };
+
+/** The triage case: who is asked, who answered what, and the viewer's own answer buttons. */
+function CaseCard(p: {
+  tcase: TriageCase; me: string; busy: boolean; picking: boolean; suggest?: string;
+  setPicking: (v: boolean) => void; setSuggest: (v?: string) => void; answer: (a: ExpertResponse['answer']) => void;
+}) {
+  const c = p.tcase;
+  const mine = c.responses.find((r) => r.accountId === p.me);
+  const open = c.state === 'awaiting-expert' || c.state === 'awaiting-approval';
+  const isExpert = c.experts.some((e) => e.accountId === p.me);
+  return (
+    <Stack space="space.100">
+      <Inline space="space.100" alignBlock="center">
+        <Text><Strong>Triage case</Strong></Text>
+        <Lozenge appearance={STATE_LABEL[c.state].look}>{STATE_LABEL[c.state].text}</Lozenge>
+      </Inline>
+      <Text size="small"><Strong>Asked</Strong></Text>
+      {c.experts.map((e) => (
+        <Inline key={e.accountId ?? e.name} space="space.100" alignBlock="center" shouldWrap>
+          {e.accountId ? <User accountId={e.accountId} /> : <Text>{e.name}</Text>}
+          <Text size="small">{e.reasons.join('; ')}</Text>
+        </Inline>
+      ))}
+      {c.responses.length ? (
+        <Stack space="space.050">
+          <Text size="small"><Strong>Answers</Strong></Text>
+          {c.responses.map((r) => <Text key={r.accountId} size="small">{`${r.name ?? 'Someone'}: ${ANSWER_LABEL[r.answer]} · ${r.at.slice(0, 16).replace('T', ' ')} UTC`}</Text>)}
+        </Stack>
+      ) : null}
+      {c.state === 'awaiting-approval' && c.owner ? <SectionMessage appearance="success"><Text>{`${c.owner.name ?? 'An expert'} took it. The fix-ticket draft is attached below, ready for the scrum master to approve into a sprint.`}</Text></SectionMessage> : null}
+      {open ? (
+        <Stack space="space.100">
+          <Text size="small">{`${mine ? `Your answer: ${ANSWER_LABEL[mine.answer]}. You can change it.` : isExpert ? 'You were asked: have you seen this before?' : 'Have you seen this before? Your answer is recorded as you.'}`}</Text>
+          <Inline space="space.100" shouldWrap>
+            <Button appearance="primary" isDisabled={p.busy} onClick={() => p.answer('same')}>Same problem, I'll take it</Button>
+            <Button isDisabled={p.busy} onClick={() => p.answer('related')}>Related, different cause</Button>
+            <Button appearance="subtle" isDisabled={p.busy} onClick={() => p.setPicking(!p.picking)}>Not mine…</Button>
+          </Inline>
+          {p.picking ? (
+            <Stack space="space.100">
+              <UserPicker label="Who should look at this instead? (optional)" name="suggest" onChange={(u: any) => p.setSuggest(u?.id ?? undefined)} />
+              <Button isDisabled={p.busy} onClick={() => p.answer('not-mine')}>{p.suggest ? 'Not mine, ask them' : 'Not mine'}</Button>
+            </Stack>
+          ) : null}
+        </Stack>
+      ) : null}
+    </Stack>
+  );
+}
+
+/**
+ * Triage: a short brief (capped Forge LLM, else a free template), who to ask, and a draft fix ticket.
+ * The brief is written when the issue is created or changed and shown here as stored; opening the panel only
+ * reads it. A brief is written on a click only for an issue that has none yet. The draft is written on a click.
+ */
+function Triage() {
+  const [brief, setBrief] = useState<{ brief: TriageBrief; experts: Expert[]; note?: string } | null>(null);
+  const [draft, setDraft] = useState<{ draft: FixDraft; note?: string } | null>(null);
+  const [busy, setBusy] = useState<'brief' | 'draft' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const source = (x: { source: string; model?: string }) => (x.source === 'llm' ? `Written by AI (${x.model ?? 'Forge LLM'}) from the evidence below` : 'Template from the evidence below');
+
+  const [checked, setChecked] = useState(false);
+  const getBrief = async (create: boolean) => {
+    setBusy('brief'); setError(null);
+    const r = await call<{ brief?: TriageBrief; experts?: Expert[]; note?: string; error?: string; missing?: boolean }>('getTriageBrief', { create });
+    setBusy(null); setChecked(true);
+    if (r.missing) return;
+    if (r.error || !r.brief) return setError(r.error ?? 'No brief.');
+    setBrief({ brief: r.brief, experts: r.experts ?? [], note: r.note });
+  };
+  useEffect(() => { getBrief(false); loadCase(); }, []);
+
+  // ---- triage case: suggested experts answer here (or in Rovo) ----
+  const [tcase, setCase] = useState<TriageCase | null>(null);
+  const [me, setMe] = useState<string>('');
+  const [picking, setPicking] = useState(false);
+  const [suggest, setSuggest] = useState<string | undefined>(undefined);
+  const loadCase = async () => {
+    const r = await call<{ case?: TriageCase | null; me?: string; error?: string }>('getCase');
+    if (r.error) return setError(r.error);
+    setCase(r.case ?? null); setMe(r.me ?? '');
+  };
+  const answer = async (a: ExpertResponse['answer']) => {
+    setBusy('brief'); setError(null);
+    const r = await call<{ case?: TriageCase; draft?: { draft: FixDraft; note?: string }; error?: string }>('respondToTriage', { answer: a, suggest: a === 'not-mine' ? suggest : undefined });
+    setBusy(null);
+    if (r.error || !r.case) return setError(r.error ?? 'Could not record the answer.');
+    setCase(r.case); setPicking(false); setSuggest(undefined);
+    if (r.draft) setDraft(r.draft);
+  };
+  const getDraft = async () => {
+    setBusy('draft'); setError(null);
+    const r = await call<{ draft?: FixDraft; note?: string; error?: string }>('getFixDraft', {});
+    setBusy(null);
+    if (r.error || !r.draft) return setError(r.error ?? 'No draft.');
+    setDraft({ draft: r.draft, note: r.note });
+  };
+
+  return (
+    <Section title="Triage">
+      {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
+      {!brief ? (
+        <Inline space="space.100" alignBlock="center">
+          {checked ? <Button appearance="primary" isDisabled={!!busy} onClick={() => getBrief(true)}>Write triage brief</Button> : null}
+          {busy === 'brief' ? <Spinner size="small" /> : null}
+        </Inline>
+      ) : (
+        <Stack space="space.100">
+          {brief.brief.text.split('\n').filter(Boolean).map((line, i) => <Text key={i}>{line}</Text>)}
+          <Text size="small" color="color.text.subtlest">{`${source(brief.brief)}${brief.note ? ` · ${brief.note}` : ''}`}</Text>
+          {tcase ? <CaseCard tcase={tcase} me={me} busy={!!busy} picking={picking} setPicking={setPicking} setSuggest={setSuggest} suggest={suggest} answer={answer} />
+            : brief.experts.length ? (
+            <Stack space="space.050">
+              <Text><Strong>Who to ask</Strong></Text>
+              {brief.experts.map((e) => <Text key={e.name} size="small">{`${e.name} — ${e.reasons.join('; ')}`}</Text>)}
+            </Stack>
+          ) : null}
+          {!draft ? (
+            <Inline space="space.100" alignBlock="center">
+              <Button isDisabled={!!busy} onClick={getDraft}>Draft fix ticket</Button>
+              {busy === 'draft' ? <Spinner size="small" /> : null}
+            </Inline>
+          ) : (
+            <Stack space="space.050">
+              <Text><Strong>{`Draft: ${draft.draft.title}`}</Strong></Text>
+              {draft.draft.reuseKey ? <SectionMessage appearance="information"><Text>{`${draft.draft.reuseKey} is an open promise that already covers this fix: reuse it rather than creating a duplicate.`}</Text></SectionMessage> : null}
+              {draft.draft.description.split('\n').filter(Boolean).map((line, i) => <Text key={i} size="small">{line}</Text>)}
+              {draft.draft.steps.map((st, i) => <Text key={`s${i}`} size="small">{`${i + 1}. ${st}`}</Text>)}
+              <Text size="small" color="color.text.subtlest">{`${source(draft.draft)}${draft.note ? ` · ${draft.note}` : ''} · Draft only: nothing was created. Approval into a sprint comes next.`}</Text>
+            </Stack>
+          )}
+        </Stack>
+      )}
+    </Section>
+  );
+}
+
 const App = () => {
   const [res, setRes] = useState<RelatedResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,14 +193,15 @@ const App = () => {
   const [busy, setBusy] = useState(false);
 
   const [waiting, setWaiting] = useState<'indexing' | 'unconfigured' | null>(null);
+  const [analysedAt, setAnalysedAt] = useState<string | null>(null);
   const load = () => {
     setError(null);
-    call<{ result?: RelatedResult; error?: string; indexing?: boolean; unconfigured?: boolean }>('getRelated')
+    call<{ result?: RelatedResult; analysedAt?: string; error?: string; indexing?: boolean; unconfigured?: boolean }>('getRelated')
       .then((r) => {
         if (r.error) return setError(r.error);
         if (r.indexing) return setWaiting('indexing');
         if (r.unconfigured) return setWaiting('unconfigured');
-        setWaiting(null); setRes(r.result ?? null);
+        setWaiting(null); setRes(r.result ?? null); setAnalysedAt(r.analysedAt ?? null);
       })
       .catch((e) => setError(String(e)));
   };
@@ -67,6 +215,14 @@ const App = () => {
   const rec = res.recurrence;
   const unlinked = rec.items.filter((h) => !h.reasons.some((r) => r.text.startsWith('linked in Jira')));
 
+  const recheck = async () => {
+    setBusy(true);
+    const r = await call<{ result?: RelatedResult; analysedAt?: string; error?: string }>('recheck');
+    setBusy(false);
+    if (r.error) return setNotice({ kind: 'error', text: r.error });
+    setRes(r.result ?? null); setAnalysedAt(r.analysedAt ?? null);
+    setNotice({ kind: 'success', text: 'Checked again just now.' });
+  };
   const linkAll = async () => {
     setBusy(true);
     const r = await call<{ ok?: boolean; linked?: string[]; error?: string }>('linkRepeats', { keys: unlinked.map((h) => h.key) });
@@ -94,6 +250,8 @@ const App = () => {
       ) : res.query.kind === 'incident' ? (
         <SectionMessage appearance="information" title="No earlier incident with the same cause"><Text>Related history, if any, is listed below.</Text></SectionMessage>
       ) : null}
+
+      {rec.count || res.debt.length ? <Triage /> : null}
 
       {res.debt.length ? (
         <Section title="Open follow-up debt">
@@ -144,7 +302,10 @@ const App = () => {
       {!rec.count && !res.debt.length && !res.postmortems.length && !res.background.length && !res.related.length
         ? <Text>Nothing in the indexed history looks related to this issue.</Text> : null}
 
-      <Text size="small" color="color.text.subtlest">{`Deterministic match over ${res.stats.indexed} indexed items. Each result says why it matched.`}</Text>
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Text size="small" color="color.text.subtlest">{`Analysed ${analysedAt ? analysedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ''} when this issue was created or last changed · deterministic match over ${res.stats.indexed} indexed items, each result says why it matched.`}</Text>
+        <Button appearance="subtle" isDisabled={busy} onClick={recheck}>Re-check</Button>
+      </Inline>
 
       <ModalTransition>
         {confirm ? (

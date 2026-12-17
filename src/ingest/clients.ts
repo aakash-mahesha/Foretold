@@ -52,6 +52,13 @@ export const jira = {
     return new Set((r.issues ?? []).map((i: any) => i.key));
   },
 
+  /** Display name for an account id (as the app); undefined if the user cannot be read. */
+  async userName(accountId: string): Promise<string | undefined> {
+    const res = await api.asApp().requestJira(route`/rest/api/3/user?accountId=${accountId}`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return undefined;
+    return (await res.json())?.displayName;
+  },
+
   async link(fromKey: string, toKey: string, who: Who = 'user'): Promise<void> {
     await json(await client(who).requestJira(route`/rest/api/3/issueLink`, {
       method: 'POST', headers: JSON_HEADERS,
