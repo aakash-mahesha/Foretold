@@ -20,6 +20,7 @@ import { buildEvidence } from '../src/core/evidence';
 import type { EvidencePack } from '../src/core/evidence';
 import { areaActivity, rankExperts } from '../src/core/people';
 import { interimExperts } from '../src/core/triage';
+import { planNotification } from '../src/core/notify';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -140,6 +141,11 @@ async function main() {
   // The ranking only sees older items, so it is predicting that person. interimExperts is scored the same way as a baseline.
   const ex = { total: 0, top1: 0, top2: 0, baseTop1: 0, baseTop2: 0 };
   const exRows: { qid: string; truth: string; graph: string[]; baseline: string[] }[] = [];
+  // Expert pings: every incident replayed as just created (no assignee yet), with triageNotify = "notify".
+  //   falseAlarms  pings on incidents that are not a repeat of a planted cluster (decoys, one-offs, first occurrences)
+  //   rightPerson  pings whose pinged experts include the person who really handled the incident
+  const pings = { incidents: 0, pinged: 0, quietPriority: 0, quietNoRepeat: 0, falseAlarms: 0, rightPerson: 0, people: 0 };
+  const pingRows: string[] = [];
   const scoreStick = (qid: string, family: keyof typeof stick, expected: Set<string>, got: Set<string>) => {
     const t = stick[family];
     const missed = [...expected].filter((x) => !got.has(x)), extra = [...got].filter((x) => !expected.has(x));
@@ -234,6 +240,24 @@ async function main() {
     if (problems.length) evRows.push({ qid, problems });
 
     const handler = q.doc.assignee?.name;
+    if (q.doc.kind === 'incident') {
+      pings.incidents++;
+      const area = await areaActivity(res, index, { asOf: q.doc.occurredAt });
+      const experts = rankExperts(res, { area, asOf: q.doc.occurredAt, responders: RESPONDERS ?? settings.triageResponders })
+        .map((e) => ({ ...e, accountId: e.accountId ?? `name:${e.name}` }));
+      const plan = planNotification({ mode: 'notify', projects: [], created: true, project: q.doc.container, kind: q.doc.kind, priority: q.doc.priority,
+        repeats: res.recurrence.count, experts, alreadyNotified: false, sentToday: {} });
+      if (plan.skipped?.startsWith('priority')) pings.quietPriority++;
+      else if (plan.skipped === 'no same-cause repeat') pings.quietNoRepeat++;
+      if (plan.ping.length) {
+        pings.pinged++; pings.people += plan.ping.length;
+        const real = !!cluster && earlier.length > 0;
+        if (!real) pings.falseAlarms++;
+        const hit = !!handler && plan.ping.some((e) => e.name === handler);
+        if (real && hit) pings.rightPerson++;
+        pingRows.push(`${qid.padEnd(24)} ${String(q.doc.priority).padEnd(8)} ${real ? 'repeat' : 'FALSE ALARM'} ping ${plan.ping.map((e) => e.name).join(', ')} | handled by ${handler ?? '?'}${real && !hit ? ' (miss)' : ''}`);
+      }
+    }
     if (cluster && q.doc.kind === 'incident' && earlier.length && handler) {
       const area = await areaActivity(res, index, { asOf: q.doc.occurredAt });
       const graph = rankExperts(res, { area, asOf: q.doc.occurredAt, responders: RESPONDERS ?? settings.triageResponders }).map((e) => e.name);
@@ -308,6 +332,8 @@ async function main() {
     evidencePromisePrecision: +(ev.pTp / Math.max(ev.pTp + ev.pFp, 1)).toFixed(3), evidencePromiseRecall: +(ev.pTp / Math.max(ev.pTp + ev.pFn, 1)).toFixed(3),
     evidencePromiseTP: ev.pTp, evidencePromiseFP: ev.pFp, evidencePromiseFN: ev.pFn, evidenceNearbyPromises: ev.nearby, evidenceNearbyRescued: ev.nearbyRescued,
     evidenceDecisionRecall: +(ev.dHit / Math.max(ev.dTotal, 1)).toFixed(3), evidenceDecisionFound: ev.dHit, evidenceDecisionTotal: ev.dTotal,
+    pingIncidents: pings.incidents, pingWouldPing: pings.pinged, pingPeople: pings.people, pingQuietByPriority: pings.quietPriority, pingQuietNoRepeat: pings.quietNoRepeat,
+    pingFalseAlarms: pings.falseAlarms, pingRightPerson: +(pings.rightPerson / Math.max(pings.pinged - pings.falseAlarms, 1)).toFixed(3),
     expertsTotal: ex.total, expertsTop1: +(ex.top1 / Math.max(ex.total, 1)).toFixed(3), expertsTop2: +(ex.top2 / Math.max(ex.total, 1)).toFixed(3),
     expertsBaselineTop1: +(ex.baseTop1 / Math.max(ex.total, 1)).toFixed(3), expertsBaselineTop2: +(ex.baseTop2 / Math.max(ex.total, 1)).toFixed(3),
     evidenceCitationsValid: +(1 - ev.citedBad / Math.max(ev.cited, 1)).toFixed(3), evidenceCitations: ev.cited, evidenceCitationsBad: ev.citedBad,
@@ -315,6 +341,10 @@ async function main() {
   if (evRows.length) {
     console.log('\nevidence pack: problems');
     for (const r of evRows) console.log(`${r.qid.padEnd(24)} ${r.problems.join(' · ')}`);
+  }
+  if (pingRows.length && (VERBOSE || !ONLY)) {
+    console.log('\nexpert pings (as if each incident were just created, triageNotify = "notify"):');
+    for (const r of pingRows) console.log(`  ${r}`);
   }
   if (exRows.length) {
     console.log('\nexperts: who handled it vs. ranked (people graph | interim baseline)');

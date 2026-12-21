@@ -29,6 +29,11 @@ export interface Settings {
   /** People who handle incidents on every service (SRE, on-call), by display name or account id. The people graph never
    * treats a quiet spell on one service as "moved on" for them. Optional. */
   triageResponders?: string[];
+  /** Expert pings: "suggest" (default: experts shown, nobody pinged) or "notify" (a comment mentions the top experts
+   * on a new Highest/High incident that repeats a known problem; once per issue, at most 3 per person per day). */
+  triageNotify?: 'suggest' | 'notify';
+  /** Projects where "notify" applies; empty or missing = every project in scope. */
+  triageNotifyProjects?: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = { jiraProjects: [], confluenceSpaces: [], entities: {} };
@@ -64,6 +69,8 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
   if (input.problemThreshold !== undefined && !(Number.isInteger(input.problemThreshold) && input.problemThreshold >= 2 && input.problemThreshold <= 50)) return { ok: false, error: 'problemThreshold must be a whole number from 2 to 50.' };
   if (input.reviewPrefill !== undefined && typeof input.reviewPrefill !== 'boolean') return { ok: false, error: 'reviewPrefill must be true or false.' };
   if (input.llmMonthlyCalls !== undefined && !(Number.isInteger(input.llmMonthlyCalls) && input.llmMonthlyCalls >= 0 && input.llmMonthlyCalls <= 100000)) return { ok: false, error: 'llmMonthlyCalls must be a whole number from 0 to 100000.' };
+  if (input.triageNotify !== undefined && input.triageNotify !== 'suggest' && input.triageNotify !== 'notify') return { ok: false, error: 'triageNotify must be "suggest" or "notify".' };
+  if (input.triageNotifyProjects !== undefined && !arr(input.triageNotifyProjects)) return { ok: false, error: 'triageNotifyProjects must be a list of project keys.' };
   if (input.triageResponders !== undefined && !arr(input.triageResponders)) return { ok: false, error: 'triageResponders must be a list of names or account ids.' };
   const entities: Settings['entities'] = {};
   for (const [name, e] of Object.entries<any>(input.entities ?? {})) {
@@ -85,6 +92,8 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
       triageMinutesPerCase: input.triageMinutesPerCase,
       problemThreshold: input.problemThreshold,
       reviewPrefill: input.reviewPrefill === false ? false : undefined,
+      triageNotify: input.triageNotify === 'notify' ? 'notify' : undefined,
+      triageNotifyProjects: input.triageNotifyProjects?.length ? input.triageNotifyProjects.map((k: string) => k.trim().toUpperCase()).filter(Boolean) : undefined,
       triageResponders: input.triageResponders?.length ? input.triageResponders.map((x: string) => x.trim()).filter(Boolean) : undefined,
     },
   };
