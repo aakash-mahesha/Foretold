@@ -24,6 +24,7 @@ import { emptyContent } from '../src/core/content';
 import { aggregate, problemsOf, promiseFactsOf } from '../src/core/insights';
 import { agedPromises, planAgeingAlerts } from '../src/core/ageing';
 import { basisOf, decide, isProposal, parseJudgement, readRejection, shortlist } from '../src/core/reproposal';
+import { fixesOf, harmsFrom, headline as runbookHeadline, namesUsed, renamesIn, shownFixes, staleNames } from '../src/core/runbook';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VERBOSE = process.argv.includes('--verbose');
@@ -252,6 +253,40 @@ const judgeParseOk = parseJudgement('Sure: {"same": true, "confidence": "high", 
   && decide([], true).length === 0;
 if (rep.found < rep.want || rep.softFalse.length || !rep.rejectionOk || !rep.basisOk || rep.proposals !== 1 || !judgeParseOk || VERBOSE) console.log(`re-proposal: proposals ${rep.proposals} found ${rep.found}/${rep.want} rejection ${rep.rejectionOk} basis ${rep.basisOk} soft false: ${rep.softFalse.join(' | ') || '-'} parse ${judgeParseOk ? 'ok' : 'BROKEN'}`);
 
+// ---------- item 17: runbook health ----------
+// Expected, from the seed plan (S6 stale runbook, S10 renamed service): the Redis memory runbook's FLUSHDB step went
+// wrong in the August cache-flush postmortem and is still there, with its open fix; the Kafka lag runbook still says
+// order-worker, renamed to order-pipeline; the checkout 5xx runbook has an open fix and no harm; the certificate
+// runbook has nothing. Items are named by seed id, resolved through seed/.state.json.
+const RB_WANT: Record<string, { harmFrom?: string; stillThere?: boolean; fix?: string; renamed?: string }> = {
+  'rb-redis-memory': { harmFrom: 'c2-pm-flush', stillThere: true, fix: 'c2-ai-runbook' }, // its fix FERN-36 is Done, the step is not
+  'rb-kafka-lag': { renamed: 'order-worker' },
+  'rb-checkout-5xx': { fix: 'c1-ai-runbook' },
+  'rb-cert-renewal': {},
+};
+const renames = [...byId.values()].filter((m) => m.doc.source === 'confluence').flatMap((m) => renamesIn(m, cfg));
+const rb = { right: 0, total: 0, rows: [] as string[] };
+for (const [seedId, want] of Object.entries(RB_WANT)) {
+  const id = pageOf(seedId); const m = id ? byId.get(`conf:${id}`) : undefined;
+  if (!m) { rb.total++; rb.rows.push(`${seedId}: page missing`); continue; }
+  const citing = [...byId.values()].filter((x) => x.doc.id !== m.doc.id && (x.doc.mentions.includes(m.doc.id) || x.doc.links.some((l) => l.target === m.doc.id)));
+  const harms = harmsFrom(m, citing, cfg);
+  const allFixes = fixesOf(citing.map((x) => x.doc), NOW);
+  const fixes = shownFixes({ harms, fixes: allFixes });
+  const stale = staleNames({ names: namesUsed(m.content.text, cfg) }, renames);
+  const wantHarm = want.harmFrom ? (pageOf(want.harmFrom) ?? keyOf(want.harmFrom)) : undefined;
+  const wantFix = want.fix ? keyOf(want.fix) : undefined;
+  const ok = (wantHarm ? harms.some((h) => h.source.key === wantHarm && h.stillThere === !!want.stillThere) : harms.length === 0)
+    && (wantFix ? fixes.some((f) => f.key === wantFix) : fixes.length === 0)
+    && (want.renamed ? stale.some((x) => x.from === want.renamed) : stale.length === 0);
+  rb.total++; if (ok) rb.right++;
+  const hl = runbookHeadline({ harms, fixes: allFixes }, stale);
+  if (!ok || VERBOSE) rb.rows.push(`${seedId}: ${ok ? 'ok' : 'WRONG'} | ${hl?.text ?? '(no banner)'} | harms ${harms.map((h) => `${h.source.key} step ${h.step ?? '-'} still ${h.stillThere}${h.token ? ` (${h.token})` : ''}`).join('; ') || '-'} | fixes ${fixes.map((f) => `${f.key}${f.done ? ' (done)' : ''}`).join(',') || '-'} | stale ${stale.map((x) => `${x.from}->${x.to} x${x.count}`).join(',') || '-'}`);
+}
+// Pages that are not runbooks never get a runbook banner; and no rename fact that is not the configured service rename.
+const renameFacts = [...new Set(renames.map((r) => `${r.from}->${r.to}`))];
+if (rb.rows.length || VERBOSE) console.log(`runbook health: ${rb.right}/${rb.total}; renames ${renameFacts.join(', ') || '-'}\n  ${rb.rows.join('\n  ')}`);
+
 // ---------- items 25/26: change checks ----------
 const rules = [...byId.values()].filter((m) => m.doc.source === 'confluence').flatMap((m) => extractRules(m));
 const incidentTexts = [...byId.values()].filter((m) => m.doc.kind === 'incident').map((m) => ({ key: m.doc.key, title: m.doc.title, url: m.doc.url, date: m.doc.occurredAt.slice(0, 10), text: m.content.text }));
@@ -285,6 +320,8 @@ const summary: Record<string, number> = {
   reproposalRejectionRead: rep.rejectionOk,
   reproposalBasisOk: rep.basisOk,
   reproposalJudgeParseOk: judgeParseOk ? 1 : 0,
+  runbookHealthAccuracy: +(rb.right / Math.max(rb.total, 1)).toFixed(3),
+  runbookRenameFacts: renameFacts.length,
   changeVerdictAccuracy: +(chg.right / Math.max(chg.total, 1)).toFixed(3),
   changeProofRecall: +(chg.provenRight / Math.max(chg.provenTotal, 1)).toFixed(3),
   changeRules: rules.length,

@@ -9,6 +9,7 @@ import { SqlIndex, badgeStore, ensureSchema } from './store/sql';
 import { affectedBadges, clearBadge, computeBadge, isBadgeJob, queueBadges, runBadgeJob } from './services/badge';
 import { analyse } from './services/triage';
 import { analyseDecision, isDecisionJob, refreshDecisionsFor, runDecisionJob } from './services/decisions';
+import { refreshRunbooksCitedBy } from './services/runbook';
 import { prefillReview } from './services/problems';
 import { countReport, syncKnownIssue } from './services/known';
 import { syncGuard } from './services/guard';
@@ -48,6 +49,8 @@ export async function onIssueEvent(event: any): Promise<void> {
     await computeBadge(id).catch((e) => console.error(`deja-vu: badge ${key} failed`, e));
     const [stored] = await new SqlIndex().load([id]);
     if (stored) await queueBadges({ ids: (await affectedBadges(stored)).filter((x) => x !== id) });
+    // Runbook health (item 17): an incident or action item that cites a runbook can add a harm story or close a fix.
+    if (stored) await refreshRunbooksCitedBy(stored.doc).catch((e) => console.warn(`deja-vu: runbooks cited by ${key} failed`, e));
     // A new post-incident review starts from the history of the incident it reviews (once; admin can turn it off).
     if (stored?.doc.kind === 'postmortem') { await prefillReview(stored.doc).catch((e) => console.error(`deja-vu: review pre-fill ${key} failed`, e)); return; }
     // The stored analysis the panel shows (match + triage brief). Made here, on create or change, never on a view.

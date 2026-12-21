@@ -18,6 +18,7 @@ import { SqlIndex } from '../store/sql';
 import { matchConfig } from '../store/settings';
 import { storeRules } from './change';
 import { analyseReproposal } from './reproposal';
+import { analyseRunbook, refreshRunbooksCitedBy, storeRenames } from './runbook';
 
 const PREFIX = 'decision:';
 const KEY = (pageId: string) => `${PREFIX}${pageId}`;
@@ -31,6 +32,10 @@ export async function analyseDecision(pageId: string): Promise<DecisionHealth | 
   const m = mapConfluencePage(await confluence.page(pageId), site, cfg);
   await storeRules(m).catch((e) => console.warn(`deja-vu: rules of ${pageId} failed`, e)); // guides, ADRs, runbooks: rules for change checks
   await analyseReproposal(m).catch((e) => console.warn(`deja-vu: re-proposal check of ${pageId} failed`, e)); // proposals only (item 16)
+  // Runbook health (item 17): rename facts from any page, the runbook itself, and runbooks a postmortem page cites.
+  await storeRenames(m).catch((e) => console.warn(`deja-vu: renames of ${pageId} failed`, e));
+  if (m.doc.kind === 'runbook') await analyseRunbook(m).catch((e) => console.warn(`deja-vu: runbook ${pageId} failed`, e));
+  else if (m.doc.kind === 'postmortem') await refreshRunbooksCitedBy(m.doc).catch((e) => console.warn(`deja-vu: runbooks cited by ${pageId} failed`, e));
   if (!isDecision(m.doc)) { await kvs.delete(KEY(pageId)).catch(() => undefined); return undefined; }
   const res = await matchRisk(m, index);
   const cited = await citingIncidents(m.doc.id, m.doc.occurredAt, index);
