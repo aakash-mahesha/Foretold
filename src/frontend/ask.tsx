@@ -7,7 +7,8 @@ import { rovo } from '@forge/bridge';
 import { DEJA_VU_AGENT, askPrompt } from '../core/ask';
 import type { AskFacts } from '../core/ask';
 
-export function AskDejaVu({ facts, hint }: { facts: AskFacts; hint?: string }) {
+/** Pass `facts` for an issue (the question is chosen from them) or a ready `prompt` (pages, decisions). */
+export function AskDejaVu({ facts, prompt, hint }: { facts?: AskFacts; prompt?: string; hint?: string }) {
   const [enabled, setEnabled] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -19,7 +20,7 @@ export function AskDejaVu({ facts, hint }: { facts: AskFacts; hint?: string }) {
 
   const open = () => {
     setFailed(false);
-    rovo.open({ type: 'forge', agentKey: DEJA_VU_AGENT.key, agentName: DEJA_VU_AGENT.name, prompt: askPrompt(facts) })
+    rovo.open({ type: 'forge', agentKey: DEJA_VU_AGENT.key, agentName: DEJA_VU_AGENT.name, prompt: prompt ?? (facts ? askPrompt(facts) : 'What should I know about the history here?') })
       .catch((e) => { console.warn('deja-vu: could not open Rovo', e); setFailed(true); });
   };
 

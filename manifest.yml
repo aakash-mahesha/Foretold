@@ -32,6 +32,25 @@ modules:
       render: native
       title: Déjà Vu triage
 
+  # Living decisions (item 15): a banner on decision pages whose stated risk came true since they were written.
+  confluence:pageBanner:
+    - key: deja-vu-decision-banner
+      resource: banner
+      resolver:
+        function: resolver
+      render: native
+
+  # History of this problem (item 18): a live section for postmortem templates.
+  macro:
+    - key: deja-vu-history
+      resource: history
+      resolver:
+        function: resolver
+      render: native
+      title: "Déjà Vu: history of this problem"
+      description: Earlier occurrences, how each was fixed and how soon it came back, open promises and the decisions involved. Live.
+      config: true
+
   jira:adminPage:
     - key: deja-vu-admin
       resource: admin
@@ -49,6 +68,7 @@ modules:
         - Has this happened before, and why does it keep coming back?
         - What should we do about this now?
         - What's in triage today?
+        - Which decisions need revisiting?
       actions:
         - get-evidence
         - find-related
@@ -57,6 +77,7 @@ modules:
         - escalate-action-item
         - respond-to-triage
         - get-triage
+        - get-decisions
 
   rovo:mcp:
     - key: deja-vu-mcp
@@ -65,6 +86,7 @@ modules:
         - get-evidence
         - find-related
         - get-followup-debt
+        - get-decisions
 
   action:
     - key: get-evidence
@@ -152,6 +174,17 @@ modules:
           type: string
           required: false
           description: An issue key such as OPS-53 to get that case. Leave empty for all open cases.
+    - key: get-decisions
+      name: Get decision health
+      function: get-decisions-fn
+      actionVerb: GET
+      description: Living decisions. For a decision page - incidents since it was written that match its stated risk and revisit conditions met. Without a page - all decisions to revisit.
+      inputs:
+        pageId:
+          title: Confluence page id
+          type: string
+          required: false
+          description: Numeric id of a decision page (ADR, RFC, design). Leave empty for the page being viewed, or for all decisions.
     - key: respond-to-triage
       name: Answer a triage case
       function: respond-to-triage-fn
@@ -249,6 +282,8 @@ modules:
       handler: index.linkRelatedAction
     - key: get-triage-fn
       handler: index.getTriageAction
+    - key: get-decisions-fn
+      handler: index.getDecisionsAction
     - key: respond-to-triage-fn
       handler: index.respondToTriageAction
     - key: escalate-fn
@@ -272,6 +307,10 @@ resources:
     path: src/frontend/glance.tsx
   - key: board
     path: src/frontend/board.tsx
+  - key: banner
+    path: src/frontend/banner.tsx
+  - key: history
+    path: src/frontend/history.tsx
   - key: agent-prompt
     path: src/agent
 

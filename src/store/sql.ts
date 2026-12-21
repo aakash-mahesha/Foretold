@@ -150,6 +150,13 @@ export class SqlIndex implements IndexReader {
     return r.rows.map((row) => ({ doc: JSON.parse(row.doc_json), f: JSON.parse(row.features_json) }));
   }
 
+  /** Ids of documents of one kind (e.g. every decision page), at most 500. */
+  async idsOfKind(kind: Doc['kind'], prefix = ''): Promise<string[]> {
+    await ensureSchema();
+    const r = await sql.prepare<{ id: string }>('SELECT id FROM doc WHERE kind = ? AND id LIKE ? LIMIT 500').bindParams(kind, `${prefix}%`).execute();
+    return r.rows.map((x) => x.id);
+  }
+
   async countsByKind(): Promise<Record<string, number>> {
     await ensureSchema();
     const r = await sql.prepare<{ kind: string; c: number }>('SELECT kind, COUNT(*) AS c FROM doc GROUP BY kind').execute();

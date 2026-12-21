@@ -1,0 +1,13 @@
+{
+  "note": "Seeded demo data. Answer key for the features built on top of matching (roadmap phases 3 and later), by seed id. Kept apart from the corpus so the corpus never states its own answers.",
+  "decisions": {
+    "adr-003": { "verdict": "revisit", "conditionMet": true, "clusters": ["C1"], "never": ["C8"] },
+    "adr-004": { "verdict": "revisit", "conditionMet": true, "clusters": ["C2"], "never": [] },
+    "adr-005": { "verdict": "revisit", "conditionMet": false, "clusters": ["C4"], "never": ["C8"] },
+    "adr-001": { "verdict": "not-revisit", "clusters": [], "never": ["C8"] },
+    "adr-002": { "verdict": "not-revisit", "clusters": [], "never": [] },
+    "doc-architecture": { "verdict": "not-revisit", "clusters": [], "never": [] },
+    "doc-service-catalog": { "verdict": "not-revisit", "clusters": [], "never": [] },
+    "rfc-carts-redis-only": { "verdict": "quiet", "clusters": [], "never": [] }
+  }
+}

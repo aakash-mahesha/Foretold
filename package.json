@@ -8,7 +8,8 @@
     "lint": "tsc --noEmit -p . && forge lint",
     "eval": "node --no-warnings --import ./eval/ts-resolve.mjs eval/run-eval.mts",
     "seed": "node --no-warnings scripts/push-seed.mts",
-    "seed:check": "node --no-warnings scripts/push-seed.mts --dry-run"
+    "seed:check": "node --no-warnings scripts/push-seed.mts --dry-run",
+    "eval:features": "node --no-warnings --import ./eval/ts-resolve.mjs eval/run-features.mts"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
