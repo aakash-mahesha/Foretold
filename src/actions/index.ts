@@ -5,6 +5,7 @@
 
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
 import { buildEvidence } from '../core/evidence';
+import { historyOutputs } from '../core/automation';
 import { respond } from '../services/cases';
 import { caseForViewer, triageBoard } from '../services/triage';
 import { escalate, fixDidNotStick, followupDebt, linkAsRelated, related } from '../services/related';
@@ -60,6 +61,24 @@ export async function findRelatedAction(payload: ActionPayload, context?: Action
     return summarize(res);
   } catch (e: any) {
     return { error: String(e?.message ?? e), hint: 'Ask for an issue key (like OPS-51), a Confluence page, or a short description of the problem.', user: who(context) ? 'known' : 'unknown' };
+  }
+}
+
+/**
+ * Jira Automation action (item 22). Automation runs it as the rule's connection user, so only what that user can open
+ * is counted. Returns the outputs declared in the manifest; a bad or missing key stops the rule with a message
+ * (Automation emails it to the rule owner).
+ */
+export async function automationHistoryAction(payload: ActionPayload) {
+  const issueKey = str(payload.issueKey)?.toUpperCase();
+  if (!issueKey || !/^[A-Z][A-Z0-9_]+-\d+$/.test(issueKey)) return { errors: [{ message: `Déjà Vu needs a work item key such as OPS-51 (got "${str(payload.issueKey) ?? ''}"). Use {{issue.key}}.` }] };
+  try {
+    const out = historyOutputs(await related({ issueKey }, 'user'));
+    console.info(`deja-vu: automation history ${issueKey}: ${out.isRepeat ? `occurrence ${out.occurrence}` : 'no repeat'}, ${out.openPromises} open promises`);
+    return out;
+  } catch (e: any) {
+    console.warn(`deja-vu: automation history failed for ${issueKey}`, e);
+    return { errors: [{ message: `Déjà Vu could not read the history of ${issueKey}: ${String(e?.message ?? e)}` }] };
   }
 }
 

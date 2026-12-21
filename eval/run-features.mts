@@ -30,6 +30,7 @@ import { assessChange, candidateIds, isChangeRequest } from '../src/core/changer
 import type { DecisionFacts } from '../src/core/changerisk';
 import { hintFrom, queryFor } from '../src/core/duplicate';
 import { queueClusters } from '../src/core/queue';
+import { HISTORY_OUTPUT_NAMES, historyOutputs } from '../src/core/automation';
 import { fragment, keyArg, openPromiseKeys, repeatsOfKeys } from '../src/core/jql';
 import { fixesOf, harmsFrom, headline as runbookHeadline, namesUsed, renamesIn, shownFixes, staleNames } from '../src/core/runbook';
 
@@ -106,6 +107,8 @@ const clusterOf = new Map<string, string>();
 for (const [c, items] of Object.entries<any[]>(truth.clusters)) for (const x of items) clusterOf.set(x.ref, c);
 for (const q of truth.queries.filter((x: any) => x.kind === 'incident')) if (q.cluster) clusterOf.set(q.ref, q.cluster);
 const docOf = (key: string) => [...byId.values()].find((x) => x.doc.key === key);
+// Item 22 (the Automation action) is scored in the same loop: its outputs come from the same match result.
+const auto = { repeats: 0, found: 0, wrongLast: [] as string[], falseRepeat: [] as string[], promiseMismatch: 0 };
 for (const q of truth.queries.filter((x: any) => x.kind === 'incident')) {
   const m = docOf(q.ref);
   if (!m) continue;
@@ -115,6 +118,10 @@ for (const q of truth.queries.filter((x: any) => x.kind === 'incident')) {
   const stored = { doc: m.doc, f: extractFeatures(m.doc, m.content) };
   const res = await findRelated(stored, index, { asOf: m.doc.occurredAt, now: NOW });
   const pack = buildEvidence(res);
+  const out = historyOutputs(res);
+  if (position > 1) { auto.repeats++; if (out.isRepeat) auto.found++; } else if (out.isRepeat) auto.falseRepeat.push(`${q.ref}->${out.lastKey}`);
+  if (out.isRepeat && c && clusterOf.has(out.lastKey) && clusterOf.get(out.lastKey) !== c) auto.wrongLast.push(`${q.ref}->${out.lastKey}`);
+  if (out.openPromises !== pack.openPromises.length) auto.promiseMismatch++;
   pack.fixDidNotStick = await detectFixDidNotStick(res, index);
   const cluster = (await index.load([m.doc.id, ...res.recurrence.items.map((h) => h.id)])).map((s) => s.doc);
   const p = proposeProblem(pack, cluster, []);
@@ -125,6 +132,13 @@ for (const q of truth.queries.filter((x: any) => x.kind === 'incident')) {
   for (const k of p.draft?.incidents ?? []) { prob.linkTotal++; if (c && clusterOf.get(k) === c) prob.linkOk++; else probRows.push(`${q.ref}: draft would link ${k} (not in ${c ?? 'a cluster'})`); }
   if (p.state !== want) probRows.push(`${q.ref} (${c ?? 'one-off'} #${position}): ${p.state}, want ${want} (occurrence ${p.occurrence})`);
 }
+
+// The manifest must declare exactly the outputs the action returns (Automation drops undeclared ones).
+const manifestText = fs.readFileSync(path.join(import.meta.dirname, '..', 'manifest.yml'), 'utf8');
+const actionBlock = manifestText.slice(manifestText.indexOf('    - key: dv-find-history'), manifestText.indexOf('      outputContext:', manifestText.indexOf('    - key: dv-find-history')));
+const declared = [...actionBlock.slice(actionBlock.indexOf('      outputs:')).matchAll(/^        (\w+):$/gm)].map((x) => x[1]);
+const autoOutputsOk = declared.join(',') === HISTORY_OUTPUT_NAMES.join(',') && declared.length <= 10;
+if (!autoOutputsOk || auto.wrongLast.length || auto.promiseMismatch || VERBOSE) console.log(`automation action: repeats named ${auto.found}/${auto.repeats}; wrong last ${auto.wrongLast.join(' ') || '-'}; false repeat on first ${auto.falseRepeat.join(' ') || '-'}; promise count mismatches ${auto.promiseMismatch}; outputs ${autoOutputsOk ? 'match manifest' : `MISMATCH manifest ${declared.join(',')}`}`);
 
 // ---------- item 5: sprint / backlog memory ----------
 // The planning items in the ground truth (epics, stories, tasks): incidents and decisions flagged on each must be
@@ -512,6 +526,11 @@ const summary: Record<string, number> = {
   jqlRulesOk: jqlRulesOk ? 1 : 0,
   queueMixedGroups: qMixed.length,
   gadgetTrendOk: trendOk ? 1 : 0,
+  automationRepeatRecall: auto.repeats ? +(auto.found / auto.repeats).toFixed(3) : 0,
+  automationWrongLast: auto.wrongLast.length,
+  automationFalseRepeatOnFirst: auto.falseRepeat.length,
+  automationPromiseMismatch: auto.promiseMismatch,
+  automationOutputsOk: autoOutputsOk ? 1 : 0,
   gadgetDoneWithoutDate: doneNoDate.length,
   queueWholeCauses: +(qWhole / Math.max(multi.length, 1)).toFixed(3),
   changeRiskLevelAccuracy: +(cr.right / Math.max(cr.total, 1)).toFixed(3),
