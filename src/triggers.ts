@@ -2,7 +2,11 @@
 //   onIssueEvent / onPageEvent  lean freshness (wired with ignoreSelf): re-index one item; stop after one small
 //                               read when nothing changed; badge work only when something was written.
 //   indexWorker                 queue consumer for crawls and badge passes an admin starts.
-//   dailySweep / onLifecycle    kept but NOT wired: the sweep and install crawls caused the costly background SQL writes.
+//   hourlyRefresh               hourly, in BOTH installs: re-index what changed in the last two days. Jira and
+//                               Confluence installs have separate storage and each gets only its own product's events,
+//                               so this is how Jira changes reach the Confluence banners (and page edits the Jira side).
+//                               Unchanged items cost one small read each; the follow-up passes run only on a change.
+//   onLifecycle                 kept but NOT wired: install crawls caused costly background SQL writes.
 
 import { kvs } from '@forge/kvs';
 import { SqlIndex, badgeStore, ensureSchema } from './store/sql';
@@ -97,11 +101,12 @@ export async function indexWorker(event: any): Promise<void> {
   await runCrawl(job as CrawlJob);
 }
 
-/** Daily: re-index what changed in the last two days (events can be missed). */
-export async function dailySweep(): Promise<void> {
+/** Hourly: re-index what changed in the last two days, in this install's own copy. Nothing before the first index. */
+export async function hourlyRefresh(): Promise<void> {
   const st = await getStatus();
-  if (crawlIsLive(st)) return; // a stale "running" left by a crawl that died must not block the sweep forever
-  await startCrawl('recent');
+  if (crawlIsLive(st)) return; // one already running (a stale "running" counts as stalled after 30 minutes)
+  if (!st.finishedAt) return; // never indexed here: an admin starts the first "Index everything"
+  await startCrawl('recent', 'scheduled');
 }
 
 /** Install / major upgrade: create tables; start a first crawl if the admin already chose what to index. */

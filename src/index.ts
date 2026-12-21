@@ -12,12 +12,14 @@ import { weeklyDigest as digest } from './services/insights';
 import * as jql from './services/jql';
 import { backgroundPaused } from './store/pause';
 import { countWork, flushUsage } from './store/usage';
+import { noteProduct } from './store/product';
 
 type Fn = (...args: any[]) => any;
 
-/** Any run: save its usage counts when it ends. */
+/** Any run: note which install it belongs to, and save its usage counts when it ends. */
 function metered<F extends Fn>(fn: F): F {
   return (async (...args: any[]) => {
+    noteProduct(args);
     try { return await fn(...args); } finally { await flushUsage().catch(() => undefined); }
   }) as F;
 }
@@ -52,8 +54,10 @@ export const onIssueEvent = background('issue event', 'events', triggers.onIssue
 export const onPageEvent = background('page event', 'events', triggers.onPageEvent);
 export const indexWorker = background('queue job', 'jobs', triggers.indexWorker);
 export const weeklyDigest = background('weekly digest', 'jobs', digest);
+// Hourly, in both installs: re-index what changed recently. Each install has its own storage and gets only its own
+// product's events, so this is how Jira changes reach the Confluence banners (and page edits the Jira side).
+export const hourlyRefresh = background('hourly refresh', 'jobs', triggers.hourlyRefresh);
 // Kept but not wired in manifest.yml (see src/triggers.ts).
-export const dailySweep = triggers.dailySweep;
 export const onLifecycle = triggers.onLifecycle;
 
 export const glanceStatus = metered(glance);

@@ -5,6 +5,8 @@ import ForgeReconciler, { Button, Heading, Inline, Link, SectionMessage, Spinner
 import { call } from './call';
 
 interface AdminData {
+  /** Which install this page belongs to: Jira and Confluence keep separate copies of everything below. */
+  product?: 'jira' | 'confluence';
   settings: unknown;
   status: { state: string; mode?: string; startedAt?: string; finishedAt?: string; issues: number; pages: number; errors: number; lastError?: string; heartbeatAt?: string };
   kinds: Record<string, number>;
@@ -39,6 +41,7 @@ const App = () => {
 
   if (!data) return <Inline space="space.100"><Spinner size="small" /><Text>Loading…</Text></Inline>;
   const total = Object.values(data.kinds).reduce((a, b) => a + b, 0);
+  const inConfluence = data.product === 'confluence';
   const st = data.status;
   // Same rule as crawlIsLive (src/store/settings.ts): "running" with no saved progress for 30 minutes means the crawl died.
   const lastBeat = st.heartbeatAt ?? st.startedAt;
@@ -49,6 +52,7 @@ const App = () => {
     const r = await call<{ ok?: boolean; error?: string; settings?: unknown }>('saveSettings', { json });
     setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: 'Settings saved. Run "Index everything" to apply them to existing items.' });
     if (r.settings) setJson(JSON.stringify(r.settings, null, 2));
+    if (!r.error) load(); // the budget and pause state depend on the settings
   };
   const useDemo = async () => {
     const r = await call<{ ok?: boolean; error?: string; settings?: unknown }>('useDemoSettings');
@@ -88,6 +92,11 @@ const App = () => {
     <Stack space="space.300">
       <Heading size="medium">Déjà Vu</Heading>
       {msg ? <SectionMessage appearance={msg.ok ? 'success' : 'error'}><Text>{msg.text}</Text></SectionMessage> : null}
+      <SectionMessage appearance="information" title={inConfluence ? 'This page covers Déjà Vu in Confluence' : 'This page covers Déjà Vu in Jira'}>
+        <Text>{inConfluence
+          ? 'Atlassian keeps each app install\'s data apart, so Confluence has its own copy of the index, settings, pause switch and budget. Everything here applies to the Confluence banners (decisions, runbooks, re-proposals, meeting notes). The Jira copy is managed on the Jira admin page (Jira settings → Apps → Déjà Vu). Both copies refresh themselves every hour.'
+          : 'Atlassian keeps each app install\'s data apart, so Jira has its own copy of the index, settings, pause switch and budget. Everything here applies to Jira (issue panel, badge, queue page, JQL, gadget, automation, Rovo in Jira). The Confluence banners use their own copy, managed in Confluence settings → Apps → Déjà Vu. Both copies refresh themselves every hour.'}</Text>
+      </SectionMessage>
 
       {data.cost ? (
         <Stack space="space.100">
@@ -95,7 +104,7 @@ const App = () => {
           {data.cost.pause.paused ? (
             <SectionMessage appearance="warning" title={data.cost.pause.reason === 'admin' ? 'Déjà Vu is paused' : "Background work is paused: today's SQL budget is used up"}>
               <Text>{data.cost.pause.reason === 'admin'
-                ? `Paused by a Jira admin since ${(data.cost.pause.since ?? '').slice(0, 16).replace('T', ' ')} UTC. No events, jobs, AI calls or new analyses run; panels and banners show what is stored.`
+                ? `Paused by an admin since ${(data.cost.pause.since ?? '').slice(0, 16).replace('T', ' ')} UTC. No events, jobs, AI calls or new analyses run; panels and banners show what is stored.`
                 : `${n(data.cost.pause.writesToday)} SQL writes today, budget ${n(data.cost.pause.budget)}. Events and jobs are skipped until ${(data.cost.pause.until ?? '').slice(0, 16).replace('T', ' ')} UTC; views keep working. Raise "sqlDailyWriteBudget" below to continue sooner, and check why so much was written.`}</Text>
             </SectionMessage>
           ) : null}
@@ -127,13 +136,13 @@ const App = () => {
         </Inline>
       </Stack>
 
-      <Stack space="space.100">
+      {inConfluence ? null : <Stack space="space.100">
         <Heading size="small">Issue badge</Heading>
         <Text>{`The "History" badge on incidents and promises (e.g. "Seen 4 times before") is ${data.badgeEnabled ? 'on' : 'off'}. It loads on every issue view; switching it off leaves the panel, Rovo agent and indexing running.`}</Text>
         <Inline space="space.100">
           <Button onClick={toggleBadge}>{data.badgeEnabled ? 'Turn badge off' : 'Turn badge on'}</Button>
         </Inline>
-      </Stack>
+      </Stack>}
 
       <Stack space="space.100">
         <Heading size="small">Triage AI (Forge LLM)</Heading>
@@ -141,13 +150,13 @@ const App = () => {
         <Text size="small">Triage briefs and fix-ticket drafts use Forge LLM, billed to the app developer. Set "llmEnabled": false or a different "llmMonthlyCalls" in the settings below; when off or over the cap, a free template is used.</Text>
       </Stack>
 
-      <Stack space="space.100">
+      {inConfluence ? null : <Stack space="space.100">
         <Heading size="small">Expert pings</Heading>
         <Text>{notifyLine(data.settings as any)}</Text>
         <Text size="small">"suggest" (default): suggested experts are shown in the issue panel and on the triage board; nobody is pinged. "notify": on a new Highest or High incident that repeats a known problem, one comment mentions the top expert (two if close), only people who can open the issue and are not already on it, once per issue, at most 3 pings per person per day. The comment never includes the history or the brief. Set "triageNotify" and optionally "triageNotifyProjects" (e.g. ["OPS"]) below; "triageResponders" lists SRE/on-call people who work on every service.</Text>
-      </Stack>
+      </Stack>}
 
-      <Stack space="space.100">
+      {inConfluence ? null : <Stack space="space.100">
         <Heading size="small">Promise ageing</Heading>
         <Text>{ageingLine(data.settings as any, data.ageing)}</Text>
         {data.ageing?.aged.length ? data.ageing.aged.slice(0, 10).map((p) => (
@@ -157,9 +166,9 @@ const App = () => {
         <Inline space="space.100">
           <Button onClick={checkAgeing}>Check now</Button>
         </Inline>
-      </Stack>
+      </Stack>}
 
-      <Stack space="space.100">
+      {inConfluence ? null : <Stack space="space.100">
         <Heading size="small">Duplicate warning on the create screen</Heading>
         <Text>{data.duplicateWarning ? `On for ${data.duplicateWarning.projects.join(', ')} (${data.duplicateWarning.contexts} issue types), since ${data.duplicateWarning.at.slice(0, 10)}.` : 'Off.'}</Text>
         <Text size="small">When someone leaves the Summary or Description field in the Create dialog, Déjà Vu checks the history and writes one line under Summary if the issue looks like an earlier one ("this may be a repeat of OPS-23 …", or "possibly already tracked as FERN-24 …"). It only names issues that person can open, never changes a field, and uses no AI. It applies to the projects in "jiraProjects". This feature is why the app asks for the Jira permissions "manage:jira-configuration" and "manage:jira-project": Jira requires them for any app that adds to the Create dialog. Déjà Vu uses them only to turn this warning on and off.</Text>
@@ -167,7 +176,7 @@ const App = () => {
           <Button onClick={() => setDuplicate(true)}>{data.duplicateWarning ? 'Update projects' : 'Turn on'}</Button>
           {data.duplicateWarning ? <Button appearance="subtle" onClick={() => setDuplicate(false)}>Turn off</Button> : null}
         </Inline>
-      </Stack>
+      </Stack>}
 
       <Stack space="space.100">
         <Heading size="small">Settings</Heading>

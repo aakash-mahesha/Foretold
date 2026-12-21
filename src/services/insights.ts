@@ -12,6 +12,7 @@ import { listDecisions } from './decisions';
 import { boardFor } from './cases';
 import { listKnownIssues } from './known';
 import { checkPromiseAgeing } from './ageing';
+import { currentProduct } from '../store/product';
 
 const KEY = 'insights:facts';
 // Bumped when the stored facts gain a field the views need (2: promises carry doneAt), so older facts are rebuilt.
@@ -52,7 +53,8 @@ export async function buildFacts(): Promise<InsightFacts> {
  * promise ageing (item 30) on the fresh facts. */
 export async function weeklyDigest(): Promise<void> {
   const facts = await buildFacts().catch((e) => { console.error('deja-vu: weekly insights failed', e); return undefined; });
-  if (facts) await checkPromiseAgeing(facts).catch((e) => console.error('deja-vu: promise ageing failed', e));
+  // Promise ageing can comment on Jira items: only the Jira install runs it, so nobody is mentioned twice.
+  if (facts && currentProduct() !== 'confluence') await checkPromiseAgeing(facts).catch((e) => console.error('deja-vu: promise ageing failed', e));
 }
 
 /** The facts aggregated over only what the viewer can open. */
