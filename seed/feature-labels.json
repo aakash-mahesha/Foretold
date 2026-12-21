@@ -162,5 +162,107 @@
         }
       ]
     }
+  },
+  "changeRisk": {
+    "note": "Item 10: change-risk memory on OPS Change requests. Written 2026-12-21 before any change-risk code, frozen. want = the risk level an approver should see. mustCite = groups of seed ids; the reasons must cite at least one id from EVERY group. niceToCite = helpful but not scored. mustNotCite = ids that must not appear as a risk reason. Levels: high = breaks a written rule backed by an incident, or crosses a threshold a decision says to revisit, or runs the exact action a postmortem names as an incident cause; medium = the area has past incidents or open promises, but the change itself breaks no rule and crosses no threshold; low = nothing relevant found (no risk reasons at all).",
+    "cases": [
+      {
+        "id": "chg-orders-index",
+        "want": "high",
+        "mustCite": [
+          [
+            "doc-migration-guide"
+          ],
+          [
+            "c6-inc-1",
+            "c6-pm"
+          ]
+        ],
+        "niceToCite": [
+          "c6-ai-linter"
+        ],
+        "mustNotCite": []
+      },
+      {
+        "id": "chg-checkout-scale",
+        "want": "high",
+        "mustCite": [
+          [
+            "adr-003"
+          ],
+          [
+            "c1-ai-pgbouncer"
+          ],
+          [
+            "c1-inc-1",
+            "c1-inc-2",
+            "c1-inc-3",
+            "c1-inc-4",
+            "c1-inc-5",
+            "c1-pm"
+          ]
+        ],
+        "niceToCite": [
+          "c1-ai-hpa",
+          "cap-mothers-day"
+        ],
+        "mustNotCite": [
+          "c8-inc-1",
+          "c8-inc-2"
+        ]
+      },
+      {
+        "id": "chg-catalog-flush",
+        "want": "high",
+        "mustCite": [
+          [
+            "c2-inc-3",
+            "c2-pm-flush"
+          ]
+        ],
+        "niceToCite": [
+          "c2-ai-split",
+          "rb-redis-memory",
+          "adr-004"
+        ],
+        "mustNotCite": []
+      },
+      {
+        "id": "chg-smtp-cert",
+        "want": "medium",
+        "mustCite": [
+          [
+            "c9-inc-1",
+            "c9-inc-2",
+            "c9-pm"
+          ],
+          [
+            "c9-ai-automate",
+            "c9-ai-alert"
+          ]
+        ],
+        "niceToCite": [
+          "rb-cert-renewal"
+        ],
+        "mustNotCite": []
+      },
+      {
+        "id": "chg-footer-text",
+        "want": "low",
+        "mustCite": [],
+        "niceToCite": [],
+        "mustNotCite": []
+      },
+      {
+        "id": "chg-items-index-safe",
+        "want": "low",
+        "mustCite": [],
+        "niceToCite": [],
+        "mustNotCite": [
+          "c6-inc-1",
+          "c6-inc-2"
+        ]
+      }
+    ]
   }
 }

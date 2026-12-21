@@ -53,7 +53,7 @@ export interface RunbookHealth {
   names: { name: string; count: number }[];
 }
 
-const HARM = /\b(deleted|deleting|lost|losing|data loss|wiped|corrupted|made (?:it|things) worse|worse|broke|did not work|didn't work|does not work|no longer (?:works?|exists?|valid)|out of date|outdated|wrong (?:command|step|host|cluster|database)|caused (?:the|an?|more|data)\b)/i;
+export const HARM = /\b(deleted|deleting|lost|losing|data loss|wiped|corrupted|made (?:it|things) worse|worse|broke|did not work|didn't work|does not work|no longer (?:works?|exists?|valid)|out of date|outdated|wrong (?:command|step|host|cluster|database)|caused (?:the|an?|more|data)\b)/i;
 const FIX_TITLE = /\b(runbook|playbook|procedure|steps?)\b/i;
 const STEPS_HEADING = /\b(steps?|procedure|triage|what to do|actions?|how to|renewal)\b/;
 const DAY = 86_400_000;
@@ -67,12 +67,12 @@ export function stepsOf(c: Content): string[] {
   return lines.map((l) => l.trim()).filter((l) => l.length > 3);
 }
 
-function sentences(text: string): string[] {
+export function sentences(text: string): string[] {
   return text.split(/\n+|(?<=[.!?])\s+(?=[A-Z(])/).map((s) => s.trim()).filter(Boolean);
 }
 
 /** Tokens that identify a command or thing: CAPS words (FLUSHDB), flags, paths, a.b or a_b names. Not entity names. */
-function distinctive(text: string, cfg: MatchConfig, title: string): string[] {
+export function distinctive(text: string, cfg: MatchConfig, title: string): string[] {
   const out = new Set<string>();
   for (const m of text.matchAll(/(?:^|[\s(`'"])((?:--?[a-z][\w-]+)|(?:\/[\w./-]+)|(?:[A-Z]{4,}\b)|(?:[a-z][\w]*[._][\w.]+))/g)) {
     const t = m[1].replace(/[.,;:)]+$/, '');

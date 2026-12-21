@@ -12,6 +12,7 @@ import type { DebtItem, Hit, RelatedResult } from '../core/match';
 import type { Expert, ExpertResponse, FixDraft, TriageBrief, TriageCase } from '../core/triage';
 import type { ProblemProposal } from '../core/problem';
 import type { ApprovalView } from '../services/approval';
+import type { ChangeRisk, RiskRef } from '../core/changerisk';
 import { debtSummary, docPurpose, matchLabel, occurrenceRows, occurrencesSummary, promisedAfter, readableReasons, relatedSummary } from '../core/explain';
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
@@ -263,6 +264,53 @@ function Triage() {
   );
 }
 
+/**
+ * Change-risk memory (item 10), for the approvers of a JSM change request: what the team's own history says about
+ * this change, each reason with its source. Shown on Change requests only. Read only: never sets the Change risk field.
+ */
+function ChangeRiskCard() {
+  const [risk, setRisk] = useState<(ChangeRisk & { hidden: number }) | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { call<{ risk?: (ChangeRisk & { hidden: number }) | null }>('getChangeRisk').then((r) => setRisk(r.risk ?? null)).catch(() => setRisk(null)); }, []);
+  if (!risk) return null;
+  const recheck = async () => {
+    setBusy(true); setError(null);
+    const r = await call<{ risk?: (ChangeRisk & { hidden: number }) | null; error?: string }>('recheckChangeRisk');
+    setBusy(false);
+    if (r.error) setError(r.error); else if (r.risk) setRisk(r.risk);
+  };
+  const look = risk.level === 'high' ? 'warning' : risk.level === 'medium' ? 'information' : 'success';
+  const refLink = (ref: RiskRef) => <Link key={ref.key} href={ref.url} openNewTab>{/^[A-Z][A-Z0-9]+-\d+$/.test(ref.key) ? `${ref.key} ${short(ref.title, 60)}` : short(ref.title, 70)}</Link>;
+  return (
+    <Section title="Change risk from your history">
+      <SectionMessage appearance={look} title={risk.headline}>
+        <Stack space="space.100">
+          {risk.reasons.map((r, i) => (
+            <Box key={i} xcss={rowBox}>
+              <Stack space="space.050">
+                <Inline space="space.100" alignBlock="center" shouldWrap>
+                  <Lozenge appearance={r.level === 'high' ? 'removed' : 'moved'}>{r.level === 'high' ? 'High' : 'Medium'}</Lozenge>
+                  <Text size="small">{r.text}</Text>
+                </Inline>
+                {r.quote ? <Text size="small" color="color.text.subtle">{`“${r.quote}”`}</Text> : null}
+                <Inline space="space.100" shouldWrap>{r.refs.map(refLink)}</Inline>
+              </Stack>
+            </Box>
+          ))}
+          {risk.follows.length ? <Inline space="space.100" alignBlock="center" shouldWrap><Lozenge appearance="success">Follows</Lozenge>{risk.follows.map(refLink)}</Inline> : null}
+          {risk.timing ? <Text size="small">{`Timing: ${risk.timing.text}`}</Text> : null}
+        </Stack>
+      </SectionMessage>
+      {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Text size="small" color="color.text.subtlest">{`For the change approvers. Read only: Déjà Vu does not set this request's Change risk field. Assessed ${risk.at.slice(0, 16).replace('T', ' ')} UTC from your incidents, postmortems, decisions and written rules${risk.hidden ? `; ${risk.hidden} item${risk.hidden > 1 ? 's' : ''} you cannot open ${risk.hidden > 1 ? 'are' : 'is'} left out` : ''}.`}</Text>
+        <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={recheck}>Re-check</Button>
+      </Inline>
+    </Section>
+  );
+}
+
 /** JSM problem management: propose a Problem once the same incident has happened N times, or link to the existing one. */
 function ProblemCard({ issueKey }: { issueKey: string }) {
   const [p, setP] = useState<ProblemProposal | null>(null);
@@ -435,6 +483,8 @@ const App = () => {
   return (
     <Stack space="space.200">
       {notice ? <SectionMessage appearance={notice.kind === 'success' ? 'success' : 'error'}><Text>{notice.text}</Text></SectionMessage> : null}
+
+      <ChangeRiskCard />
 
       {rec.count ? (
         <SectionMessage appearance="warning" title={`${ordinal(rec.count)} occurrence${rec.last90Days > 1 ? ` · ${rec.last90Days} in the last 90 days` : ''}`}>
