@@ -20,6 +20,13 @@ const SHOW = [
 ];
 const MONTHS = [{ label: 'Last 6 months', value: 6 }, { label: 'Last 12 months', value: 12 }];
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-12" -> "Dec 26". */
+function shortMonth(m: string): string {
+  const [y, mo] = m.split('-');
+  return `${MONTH_NAMES[Number(mo) - 1] ?? mo} ${y.slice(2)}`;
+}
+
 const Edit = ({ config }: { config: Config }) => {
   const [show, setShow] = useState<Show>(config.show ?? 'both');
   const [months, setMonths] = useState<number>(config.months ?? 12);
@@ -49,10 +56,11 @@ const Trend = ({ config }: { config: Config }) => {
   const show = config.show ?? 'both';
   const rows = d.trend.slice(-(config.months ?? 12));
   const first = rows[0], last = rows[rows.length - 1];
-  const rate = rows.map((r) => ({ month: r.month, series: 'Repeats, share of incidents (3-month window, %)', value: r.repeatRate3m }));
+  // Short legend and axis labels: a gadget is narrow, and long ones are cut off. The details go in the subtitle.
+  const rate = rows.map((r) => ({ month: shortMonth(r.month), series: 'Repeat rate %', value: r.repeatRate3m }));
   const debt = rows.flatMap((r) => [
-    { month: r.month, series: 'Open promises', value: r.openPromises },
-    { month: r.month, series: 'Overdue promises', value: r.overduePromises },
+    { month: shortMonth(r.month), series: 'Open', value: r.openPromises },
+    { month: shortMonth(r.month), series: 'Overdue', value: r.overduePromises },
   ]);
   const change = (a: number, b: number, unit = '') => (b === a ? 'no change' : `${b > a ? 'up' : 'down'} from ${a}${unit}`);
   return (
@@ -63,8 +71,8 @@ const Trend = ({ config }: { config: Config }) => {
           {show !== 'repeats' ? <><Strong>{`${last.openPromises}`}</Strong>{` postmortem promises open, ${last.overduePromises} overdue (${change(first.openPromises, last.openPromises)}).`}</> : null}
         </Text>
       ) : <Text>No incidents or promises yet.</Text>}
-      {show !== 'promises' ? <LineChart data={rate} xAccessor="month" yAccessor="value" colorAccessor="series" title="Is the same trouble coming back?" height={220} hideMenu /> : null}
-      {show !== 'repeats' ? <LineChart data={debt} xAccessor="month" yAccessor="value" colorAccessor="series" title="Promise debt at each month's end" height={220} hideMenu /> : null}
+      {show !== 'promises' ? <LineChart data={rate} xAccessor="month" yAccessor="value" colorAccessor="series" title="Is the same trouble coming back?" subtitle="Share of incidents that repeat an earlier one (3-month window)" height={220} hideMenu /> : null}
+      {show !== 'repeats' ? <LineChart data={debt} xAccessor="month" yAccessor="value" colorAccessor="series" title="Promise debt" subtitle="Open and overdue postmortem promises at each month's end" height={220} hideMenu /> : null}
       <Text size="small" color="color.text.subtlest">{`Counts only issues you can open. Facts from ${d.at.slice(0, 10)}.`}</Text>
     </Stack>
   );
