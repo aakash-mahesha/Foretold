@@ -47,6 +47,7 @@ const FEATURE_MIN = {
   meetingJudgeParseOk: 1, // the judge's answer is read, and keys it was not offered are refused
   runbookHealthAccuracy: 1, // the 4 seeded runbooks: harmful step still there (+ its closed fix), renamed service, open fix, nothing
   changeRiskLevelAccuracy: 1, // the 6 seeded change requests get the level in the frozen answer key (3 high, 1 medium, 2 low incl. a safe look-alike)
+  duplicateRepeatRecall: 0.72, // create screen, incident typed as title + start of description: an earlier occurrence of its cluster is named (13/18 when built; title alone: 1/18)
   changeRiskCiteRecall: 1, // each must-cite group (rule + incident, decision + open promise + incident, harm story, …) is cited
 };
 const FEATURE_MAX = {
@@ -57,6 +58,9 @@ const FEATURE_MAX = {
   meetingSoftOnNewWork: 0, // without AI, new action items (with look-alike tickets nearby) get no "possibly" ticket
   meetingOtherPages: 0, // pages read as meeting notes with open tasks besides the 3 seeded ones
   runbookRenameFacts: 1, // "X renamed to Y" facts accepted from pages: only the real service rename (order-worker -> order-pipeline)
+  duplicateWrongTicket: 0, // create screen: a warning that names the wrong earlier incident or the wrong ticket
+  duplicateTaskOnNewWork: 0, // create screen: a "possibly already tracked" hint on new work (the meeting-notes look-alikes)
+  duplicateFalseOnFirst: 3, // create screen: first occurrences warned with a look-alike (3/28 when built; the text says "may be")
   changeRiskForbiddenCites: 0, // incidents a change must not be blamed for (the safe index: the lock incidents; scaling: the PayRail outages)
   changeRiskNotDetected: 0, // seeded change requests not recognised as change requests
 };

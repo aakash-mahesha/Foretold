@@ -28,6 +28,7 @@ import { isMeetingNotes, parseChoices, shortlistFor, tasksIn, verdictFor } from 
 import { findEntities } from '../src/core/doc';
 import { assessChange, candidateIds, isChangeRequest } from '../src/core/changerisk';
 import type { DecisionFacts } from '../src/core/changerisk';
+import { hintFrom, queryFor } from '../src/core/duplicate';
 import { fixesOf, harmsFrom, headline as runbookHeadline, namesUsed, renamesIn, shownFixes, staleNames } from '../src/core/runbook';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -375,6 +376,47 @@ for (const c of labels.changeRisk.cases) {
 const otherChanges = [...byId.values()].filter((x) => isChangeRequest(x.doc) && !(labels.changeRisk.cases as any[]).some((c) => keyOf(c.id) === x.doc.key)).map((x) => x.doc.key);
 if (cr.rows.length || cr.notChange || otherChanges.length || VERBOSE) console.log(`change risk: level ${cr.right}/${cr.total}, cite groups ${cr.groupsMet}/${cr.groups}, forbidden ${cr.forbidden}, not read as change requests ${cr.notChange}, unlabelled change requests ${otherChanges.join(',') || '-'}\n  ${cr.rows.join('\n  ')}`);
 
+// ---------- item 3: duplicate warning on the create screen ----------
+// No new answer key. (a) Every labelled incident, typed as its title only, at the moment it happened: it should warn
+// exactly when an earlier incident of its planted cluster exists, and name one of them. (b) The meeting-notes tasks
+// (seed/feature-labels.json "meetings"), typed as a task summary: a warning must name the ticket it already is, and
+// there must be none for new work.
+// Incidents are typed as title + the start of the description (what a reporter pastes: impact, alert, first errors);
+// the title alone is scored too (the dialog checks again when the description is filled in).
+const dup = { titleOnlyRight: 0, shouldWarn: 0, warnedRight: 0, warnedWrong: 0, quietRight: 0, falseOnFirst: 0, tasksTracked: 0, tasksRight: 0, tasksWrong: 0, tasksOnNew: 0, rows: [] as string[] };
+const before = (iso: string) => new Date(Date.parse(iso) - 1).toISOString();
+for (const m of [...byId.values()].filter((x) => x.doc.kind === 'incident' && (clusterOf.has(x.doc.key) || oneOff.has(x.doc.key)))) {
+  const asOf = before(m.doc.occurredAt);
+  const q = queryFor(m.doc.title, m.content.text.slice(0, 600), true, cfg, asOf);
+  const qTitle = queryFor(m.doc.title, undefined, true, cfg, asOf);
+  const c = clusterOf.get(m.doc.key);
+  const earlier = c ? [...clusterOf.entries()].filter(([k, cc]) => cc === c && k !== m.doc.key && docOf(k)?.doc.kind === 'incident' && docOf(k)!.doc.occurredAt < m.doc.occurredAt).map(([k]) => k) : [];
+  const h = q ? hintFrom(await findRelated(q, index, { asOf, now: asOf, treatAsIncident: true }), true) : undefined;
+  if (earlier.length) {
+    const ht = qTitle ? hintFrom(await findRelated(qTitle, index, { asOf, now: asOf, treatAsIncident: true }), true) : undefined;
+    if (ht && earlier.includes(ht.key)) dup.titleOnlyRight++;
+    dup.shouldWarn++;
+    if (h && earlier.includes(h.key)) dup.warnedRight++; else if (h) dup.warnedWrong++;
+  } else if (h) dup.falseOnFirst++; else dup.quietRight++;
+  if ((h && !earlier.includes(h.key)) || VERBOSE) dup.rows.push(`${m.doc.key} (${c ?? 'one-off'}, ${earlier.length} earlier): ${h ? `${h.key}${earlier.includes(h.key) ? '' : ' WRONG'}` : 'quiet'} | ${m.doc.title.slice(0, 60)}`);
+}
+for (const [sid, want] of Object.entries<any[]>(labels.meetings.pages)) {
+  const raw = pagesById.get(pageOf(sid) ?? '');
+  if (!raw) continue;
+  const tasks = tasksIn(raw.body.storage.value);
+  for (const w of want) {
+    const t = tasks.find((x) => `${x.owner}: ${x.text}`.startsWith(w.task));
+    if (!t) continue;
+    const q = queryFor(t.text, undefined, false, cfg, NOW);
+    const h = q ? hintFrom(await findRelated(q, index, { asOf: NOW, now: NOW, limit: 40 }), false) : undefined;
+    const wantKey = w.want ? keyOf(w.want) : null;
+    if (wantKey) { dup.tasksTracked++; if (h?.key === wantKey) dup.tasksRight++; else if (h) dup.tasksWrong++; }
+    else if (h) dup.tasksOnNew++;
+    if ((h && h.key !== wantKey) || VERBOSE) dup.rows.push(`task ${wantKey ?? 'NEW'}: ${h ? h.key : 'quiet'} | ${t.text.slice(0, 60)}`);
+  }
+}
+if (dup.rows.length || VERBOSE) console.log(`duplicate warning: incidents warned right ${dup.warnedRight}/${dup.shouldWarn} (title only ${dup.titleOnlyRight}), wrong ${dup.warnedWrong}, false on first occurrence ${dup.falseOnFirst} (quiet right ${dup.quietRight}); tasks right ${dup.tasksRight}/${dup.tasksTracked}, wrong ${dup.tasksWrong}, on new work ${dup.tasksOnNew}\n  ${dup.rows.join('\n  ')}`);
+
 const summary: Record<string, number> = {
   insightsYearlyPattern: yearlyOk ? 1 : 0,
   insightsTopProblem: topOk ? 1 : 0,
@@ -400,6 +442,13 @@ const summary: Record<string, number> = {
   meetingSoftOnNewWork: mt.softOnNew.length,
   meetingOtherPages: mt.otherPages.length,
   meetingJudgeParseOk: choicesOk ? 1 : 0,
+  duplicateRepeatRecall: +(dup.warnedRight / Math.max(dup.shouldWarn, 1)).toFixed(3),
+  duplicateRepeatRecallTitleOnly: +(dup.titleOnlyRight / Math.max(dup.shouldWarn, 1)).toFixed(3),
+  duplicateRepeatPrecision: +(dup.warnedRight / Math.max(dup.warnedRight + dup.warnedWrong + dup.falseOnFirst, 1)).toFixed(3),
+  duplicateFalseOnFirst: dup.falseOnFirst,
+  duplicateWrongTicket: dup.warnedWrong + dup.tasksWrong,
+  duplicateTaskRight: dup.tasksRight,
+  duplicateTaskOnNewWork: dup.tasksOnNew,
   changeRiskLevelAccuracy: +(cr.right / Math.max(cr.total, 1)).toFixed(3),
   changeRiskCiteRecall: +(cr.groupsMet / Math.max(cr.groups, 1)).toFixed(3),
   changeRiskForbiddenCites: cr.forbidden,

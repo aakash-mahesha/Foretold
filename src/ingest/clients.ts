@@ -89,6 +89,28 @@ export const jira = {
     return (r.issueLinkTypes ?? []).find((t: any) => match.test(t.name))?.name;
   },
 
+  /** A project's id, type and (non-subtask) issue types, for UI modification contexts. */
+  async projectTypes(projectKey: string): Promise<{ id: string; type: string; issueTypes: { id: string; name: string }[] }> {
+    const p = await json(await api.asApp().requestJira(route`/rest/api/3/project/${projectKey}`, { headers: { Accept: 'application/json' } }), `project ${projectKey}`);
+    return { id: String(p.id), type: String(p.projectTypeKey ?? ''), issueTypes: (p.issueTypes ?? []).filter((t: any) => !t.subtask).map((t: any) => ({ id: String(t.id), name: String(t.name) })) };
+  },
+
+  /** UI modifications (apps) REST API: only the app itself calls it. */
+  async createUiModification(body: unknown): Promise<string> {
+    const r = await json(await api.asApp().requestJira(route`/rest/api/3/uiModifications`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(body) }), 'create UI modification');
+    return String(r.id);
+  },
+  async updateUiModification(id: string, body: unknown): Promise<boolean> {
+    const res = await api.asApp().requestJira(route`/rest/api/3/uiModifications/${id}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify(body) });
+    if (res.status === 404) return false;
+    if (!res.ok) throw new Error(`update UI modification: ${res.status} ${await res.text()}`);
+    return true;
+  },
+  async deleteUiModification(id: string): Promise<void> {
+    const res = await api.asApp().requestJira(route`/rest/api/3/uiModifications/${id}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) throw new Error(`delete UI modification: ${res.status} ${await res.text()}`);
+  },
+
   /** Issue type id by name in a project (e.g. "Problem" in OPS), or undefined when the project has none. */
   async issueTypeId(projectKey: string, match: RegExp): Promise<string | undefined> {
     const p = await json(await api.asApp().requestJira(route`/rest/api/3/project/${projectKey}`, { headers: { Accept: 'application/json' } }), `project ${projectKey}`);
