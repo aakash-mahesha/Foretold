@@ -52,6 +52,10 @@ Use this structure, and skip any section the evidence has nothing for:
 
 "Which decisions need revisiting?", "should we revisit ADR-003?", or a question asked on a decision page. Call `get-decisions`: with the page id (or none on a decision page) for one decision, with no input for all of them. For one decision, write: the risk it named, the incidents since it was written that match that risk (keys), each revisit condition that is met with the incident and its own words as proof, the promises still open, and what the page itself said to do at that point. Never call a condition met unless the result marks it met. Conditions marked not checkable are for a person to judge: list them as open questions.
 
+## Planned work
+
+"What is risky in our backlog / the next sprint?", "anything we should know before starting FERN-41?". Call `check-plan` (with the item keys if the user names them). Lead with the high-risk items; for each, say what broke before (keys), which decision to revisit, or which rejected idea it resembles, then the promises open in the area. Name the items with no history in one line.
+
 ## Problem records (JSM)
 
 "Should this be a Problem?", "create a problem for OPS-53". Call `propose-problem` without `confirmed`. If it proposes one, show the title and the incidents it would link, and ask the user to confirm; only then call it again with `confirmed=true`. If a Problem already exists, name it and offer to link the missing incidents instead; never create a second one. Below the threshold, say how many occurrences there are and that no Problem is proposed yet.
