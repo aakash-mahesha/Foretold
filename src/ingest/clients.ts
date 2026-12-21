@@ -101,6 +101,54 @@ export const jira = {
     if (!res.ok) throw new Error(`labels on ${key} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
   },
 
+  /** Scrum boards of a project with their active and future sprints (Jira Software). Empty when there are none. */
+  async scrumSprints(projectKey: string, who: Who = 'user'): Promise<{ boardId: number; board: string; sprints: { id: number; name: string; state: string }[] }[]> {
+    const res = await client(who).requestJira(route`/rest/agile/1.0/board?projectKeyOrId=${projectKey}&type=scrum&maxResults=20`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return []; // no Jira Software, no access, or no boards: the backlog still works
+    const boards = (await res.json()).values ?? [];
+    const out = [];
+    for (const b of boards) {
+      const s = await client(who).requestJira(route`/rest/agile/1.0/board/${b.id}/sprint?state=active,future&maxResults=20`, { headers: { Accept: 'application/json' } });
+      const sprints = s.ok ? ((await s.json()).values ?? []).map((x: any) => ({ id: x.id, name: x.name, state: x.state })) : [];
+      out.push({ boardId: b.id, board: b.name, sprints });
+    }
+    return out;
+  },
+
+  /** Move issues into a sprint (Jira Software). */
+  async moveToSprint(sprintId: number, keys: string[], who: Who = 'user'): Promise<void> {
+    const res = await client(who).requestJira(route`/rest/agile/1.0/sprint/${sprintId}/issue`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ issues: keys }) });
+    if (!res.ok) throw new Error(`move ${keys.join(', ')} to sprint ${sprintId} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  },
+
+  /** The current user's permissions in a project, for the given permission keys. */
+  async myPermissions(projectKey: string, keys: string[]): Promise<Record<string, boolean>> {
+    const r = await json(await api.asUser().requestJira(route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=${keys.join(',')}`, { headers: { Accept: 'application/json' } }), 'my permissions');
+    return Object.fromEntries(keys.map((k) => [k, !!r.permissions?.[k]?.havePermission]));
+  },
+
+  async assign(key: string, accountId: string | null, who: Who = 'user'): Promise<void> {
+    const res = await client(who).requestJira(route`/rest/api/3/issue/${key}/assignee`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accountId }) });
+    if (!res.ok) throw new Error(`assign ${key} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  },
+
+  /** Account id of the project lead (as the app). */
+  async projectLead(projectKey: string): Promise<{ accountId: string; name: string } | undefined> {
+    const res = await api.asApp().requestJira(route`/rest/api/3/project/${projectKey}`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return undefined;
+    const lead = (await res.json()).lead;
+    return lead?.accountId ? { accountId: lead.accountId, name: lead.displayName } : undefined;
+  },
+
+  /** First active user whose name matches (as the app), for settings that name a person. */
+  async findUser(query: string): Promise<{ accountId: string; name: string } | undefined> {
+    const res = await api.asApp().requestJira(route`/rest/api/3/user/search?query=${query}&maxResults=5`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return undefined;
+    const users = (await res.json()).filter((u: any) => u.accountType === 'atlassian' && u.active);
+    const exact = users.find((u: any) => u.accountId === query || u.displayName?.toLowerCase() === query.toLowerCase()) ?? users[0];
+    return exact ? { accountId: exact.accountId, name: exact.displayName } : undefined;
+  },
+
   async createIssue(fields: Record<string, unknown>, who: Who = 'user'): Promise<{ key: string; id: string }> {
     return json(await client(who).requestJira(route`/rest/api/3/issue`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ fields }) }), 'create issue');
   },

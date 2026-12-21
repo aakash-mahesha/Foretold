@@ -14,6 +14,7 @@ import { planForViewer } from '../services/plan';
 import { checkChangeForUser, deployWindowForUser } from '../services/change';
 import { forViewer } from '../core/revisit';
 import { jira } from '../ingest/clients';
+import { notifyScrumMaster } from '../services/notify';
 
 interface ActionPayload {
   context?: { jira?: { issueKey?: string }; confluence?: { contentId?: string } };
@@ -129,6 +130,7 @@ export async function respondToTriageAction(payload: ActionPayload, context?: Ac
   }
   try {
     const next = await respond(issueKey, who(context), { answer });
+    if (answer === 'same') await notifyScrumMaster(issueKey, next).catch((e) => console.warn(`deja-vu: scrum master ping on ${issueKey} failed`, e));
     return { done: true, issueKey, state: next.state, owner: next.owner?.name, answers: next.responses.map((r) => `${r.name ?? 'someone'}: ${r.answer}`) };
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
 }
