@@ -127,6 +127,12 @@ export const jira = {
     return Object.fromEntries(keys.map((k) => [k, !!r.permissions?.[k]?.havePermission]));
   },
 
+  /** Whether the current user is a Jira administrator (global permission). */
+  async isJiraAdmin(): Promise<boolean> {
+    const r = await json(await api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`, { headers: { Accept: 'application/json' } }), 'my permissions');
+    return !!r.permissions?.ADMINISTER?.havePermission;
+  },
+
   async assign(key: string, accountId: string | null, who: Who = 'user'): Promise<void> {
     const res = await client(who).requestJira(route`/rest/api/3/issue/${key}/assignee`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accountId }) });
     if (!res.ok) throw new Error(`assign ${key} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);

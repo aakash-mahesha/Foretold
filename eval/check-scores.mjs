@@ -33,6 +33,9 @@ const FEATURE_MIN = {
   changeProofRecall: 1, // the incident where the broken rule caused an outage is cited
   insightsYearlyPattern: 1, // "comes back yearly" finds exactly the certificate expiry
   insightsTopProblem: 1, // the biggest repeat is the checkout pool exhaustion
+  ageingPrecision: 1, // promises flagged as aged (open 90+ days, problem came back) that the answer key agrees with
+  ageingRecall: 0.85, // 10 of 11 on 2026-12-21; the one miss is inherited from the detector (c6-inc-2 not linked as a repeat)
+  ageingRulesOk: 1, // nothing posted unless "notify", no second alert without a new repeat, never unassigned, at most 10
 };
 const FEATURE_MAX = {
   decisionForbiddenIncidents: 0, // look-alike incidents (e.g. the PayRail outage) on a decision banner
