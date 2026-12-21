@@ -27,6 +27,7 @@ import { checkPromiseAgeing, lastAgeingRun } from '../services/ageing';
 import { allRules } from '../services/change';
 import { analyseChangeRisk, changeRiskForViewer } from '../services/changerisk';
 import { duplicateHint, duplicateWarningState, setDuplicateWarning } from '../services/duplicate';
+import { createGroupProblem, linkGroupToProblem, queueViewForViewer } from '../services/queue';
 import { approvalForViewer, approve, dismiss } from '../services/approval';
 import { notifyScrumMaster } from '../services/notify';
 
@@ -109,6 +110,30 @@ resolver.define('respondToTriage', async ({ payload, context }) => {
     if (answer === 'same') await notifyScrumMaster(key, c).catch((e) => console.warn(`deja-vu: scrum master ping on ${key} failed`, e));
     return { case: c, draft };
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+// ---------- queue page (item 11) ----------
+
+const projectOf = (context: any, payload: any): string => String(context?.extension?.project?.key ?? payload?.project ?? '').toUpperCase();
+
+/** Queue page: open incidents grouped by known cause, as the viewer may see them. Read only. */
+resolver.define('getQueueGroups', async ({ payload, context }) => {
+  try { return { view: await queueViewForViewer(projectOf(context, payload)) }; }
+  catch (e: any) { console.error('getQueueGroups failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+/** Queue page: link a group's open tickets to its Problem (the click is the confirmation; done as the viewer). */
+resolver.define('linkQueueGroup', async ({ payload, context }) => {
+  if (await adminPaused()) return { error: PAUSED_MESSAGE };
+  try { return { result: await linkGroupToProblem(projectOf(context, payload), String(payload?.problem ?? ''), accountOf(context)) }; }
+  catch (e: any) { console.error('linkQueueGroup failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+/** Queue page: create the group's Problem and link its incidents (the Problem card's rules; done as the viewer). */
+resolver.define('createQueueProblem', async ({ payload, context }) => {
+  if (await adminPaused()) return { error: PAUSED_MESSAGE };
+  try { return { result: await createGroupProblem(projectOf(context, payload), String(payload?.problem ?? ''), accountOf(context)) }; }
+  catch (e: any) { console.error('createQueueProblem failed', e); return { error: String(e?.message ?? e) }; }
 });
 
 /** Create screen (item 3): the duplicate hint for what the person typed. Runs as them; nothing is stored. */
