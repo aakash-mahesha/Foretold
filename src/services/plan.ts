@@ -24,8 +24,8 @@ const hitOf = (d: { id: string; key: string; title: string; url: string; kind: a
 export interface PlanScope { sprintId?: string | number; issueKeys?: string[]; project?: string }
 
 /** The planned items: a sprint's issues, given keys, or the open backlog of the indexed projects (work items only). */
-async function plannedKeys(scope: PlanScope): Promise<{ keys: string[]; label: string }> {
-  if (scope.issueKeys?.length) return { keys: scope.issueKeys.slice(0, MAX_ITEMS), label: `${scope.issueKeys.length} items` };
+async function plannedKeys(scope: PlanScope): Promise<{ keys: string[]; label: string; skipped: number }> {
+  if (scope.issueKeys?.length) return { keys: scope.issueKeys.slice(0, MAX_ITEMS), label: `${scope.issueKeys.length} items`, skipped: 0 };
   const { cfg, site, settings } = await matchConfig();
   const projects = scope.project ? [scope.project] : settings.jiraProjects;
   const jql = scope.sprintId
@@ -33,12 +33,13 @@ async function plannedKeys(scope: PlanScope): Promise<{ keys: string[]; label: s
     : `${projects.length ? `project in (${projects.map((p) => `"${p.replace(/"/g, '')}"`).join(',')}) AND ` : ''}statusCategory != Done ORDER BY Rank ASC`;
   const page = await jira.search(jql, [cfg.occurredField, cfg.resolvedField].filter((x): x is string => !!x));
   // Planned work only: incidents, postmortems and action items are not "what we are about to build".
-  const keys = page.issues.map((i) => mapJiraIssue(i, site, cfg).doc).filter((d) => d.kind === 'work').map((d) => d.key).slice(0, MAX_ITEMS);
-  return { keys, label: scope.sprintId ? 'this sprint' : 'the backlog' };
+  const docs = page.issues.map((i) => mapJiraIssue(i, site, cfg).doc);
+  const keys = docs.filter((d) => d.kind === 'work').map((d) => d.key).slice(0, MAX_ITEMS);
+  return { keys, label: scope.sprintId ? 'this sprint' : 'the backlog', skipped: docs.length - docs.filter((d) => d.kind === 'work').length };
 }
 
-export async function planForViewer(scope: PlanScope): Promise<PlanReport & { scope: string }> {
-  const { keys, label } = await plannedKeys(scope);
+export async function planForViewer(scope: PlanScope): Promise<PlanReport & { scope: string; skipped: number }> {
+  const { keys, label, skipped } = await plannedKeys(scope);
   const visibleItems = await jira.visibleKeys(keys);
   const inputs: PlanInput[] = [];
   const decisionKeys = new Set<string>();
@@ -64,5 +65,5 @@ export async function planForViewer(scope: PlanScope): Promise<PlanReport & { sc
     const h = await readDecision(k).catch(() => undefined);
     if (h) verdicts.set(k, { verdict: h.verdict, headline: h.headline });
   }
-  return { ...planReport(inputs, verdicts), scope: label };
+  return { ...planReport(inputs, verdicts), scope: label, skipped };
 }
