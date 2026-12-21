@@ -5,8 +5,9 @@
 //   1. A meeting-notes page: a Confluence page labelled meeting-notes (or meeting, retro, standup), or titled like
 //      one ("… sync", "… weekly", "Retro …"), that has task-list action items. Completed tasks are skipped.
 //   2. Shortlist (rules): for each open task, the Jira work items (not incidents) the matcher finds for its text,
-//      best first, at most SHORTLIST.max. On short action items the right ticket is usually in the top three but
-//      scores alone cannot separate it from look-alikes ("delete the old order-worker dashboards" vs the rename).
+//      best first, at most SHORTLIST.max. On short action items the right ticket is usually near the top but
+//      scores alone cannot separate it from look-alikes ("delete the old order-worker dashboards" vs the rename),
+//      and near ties can come out in a different order on another index.
 //   3. Judge (Forge LLM): one call per page for all its tasks: for each task, which shortlisted ticket (if any) is
 //      the same piece of work. Reused while the tasks and shortlists stay the same.
 //   4. Without the judge: no claim of a duplicate; the top ticket is shown as "possibly related" only when it is
@@ -16,9 +17,11 @@
 import type { Doc } from './doc';
 import type { Hit } from './match';
 
-export const SHORTLIST = { max: 3, minScore: 0.1, soft: 0.3, softLead: 0.1 };
+// max 5: on short action items the right ticket can be in a near tie with others (0.25 vs 0.24), and the order of a
+// tie can differ between indexes; the judge decides, so a slightly longer list costs a few tokens and no precision.
+export const SHORTLIST = { max: 5, minScore: 0.1, soft: 0.3, softLead: 0.1 };
 /** Part of the stored fingerprint: raise it when the judge prompt changes, so pages are judged again once. */
-export const JUDGE_VERSION = 3;
+export const JUDGE_VERSION = 4;
 
 const MEETING_LABEL = /^(meeting-notes|meeting|meetings|retro|retrospective|standup|stand-up)$/;
 const MEETING_TITLE = /\b(meeting notes?|sync|weekly|stand-?up|retro(spective)?|planning meeting|1[:-]1|check-?in|review meeting)\b/i;
