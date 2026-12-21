@@ -36,11 +36,16 @@ const FEATURE_MIN = {
   ageingPrecision: 1, // promises flagged as aged (open 90+ days, problem came back) that the answer key agrees with
   ageingRecall: 0.85, // 10 of 11 on 2026-12-21; the one miss is inherited from the detector (c6-inc-2 not linked as a repeat)
   ageingRulesOk: 1, // nothing posted unless "notify", no second alert without a new repeat, never unassigned, at most 10
+  reproposalShortlistRecall: 1, // the new RFC's shortlist holds the rejected RFC it re-proposes (the AI judge is not run offline)
+  reproposalRejectionRead: 1, // rejection date, "revisit only when" and the objections are read from the rejected page
+  reproposalBasisOk: 1, // the postmortem and the still-open action item the rejection relied on are named
+  reproposalJudgeParseOk: 1, // the judge's JSON answer is read, and an unusable answer is refused
 };
 const FEATURE_MAX = {
   decisionForbiddenIncidents: 0, // look-alike incidents (e.g. the PayRail outage) on a decision banner
   problemFalseProposals: 0, // Problems proposed for one-offs or before the 3rd occurrence
   insightsMixedProblems: 0, // recurring problems that merge two different planted causes
+  reproposalSoftFalseFlags: 0, // other design pages, treated as new proposals, that the no-AI fallback would flag
 };
 
 const file = path.join(import.meta.dirname, 'results.json');

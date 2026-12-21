@@ -13,6 +13,7 @@ import { ensureIndexed, startCrawl } from '../ingest/indexer';
 import { jira } from '../ingest/clients';
 import demoSettings from '../../seed/settings.json';
 import { decisionForViewer } from '../services/decisions';
+import { reproposalForViewer } from '../services/reproposal';
 import { problemHistory } from '../services/history';
 import { createProblem, linkToProblem, proposalForViewer } from '../services/problems';
 import { forPortal, isPublished, listKnownIssues, setPublished } from '../services/known';
@@ -230,12 +231,16 @@ resolver.define('getBadgeDetail', async ({ context }) => {
 
 const pageIdOf = (context: any): string | undefined => context?.extension?.content?.id ? String(context.extension.content.id) : undefined;
 
-/** Page banner: the stored decision health of this page for the viewer (nothing for pages that are not decisions). */
+/** Page banner: the stored decision health of this page for the viewer (nothing for pages that are not decisions),
+ * and whether it re-proposes a rejected idea (item 16; proposals only). */
 resolver.define('getDecision', async ({ context }) => {
   const id = pageIdOf(context);
   if (!id) return {};
-  try { return { health: await decisionForViewer(id) }; }
-  catch (e: any) { console.warn(`getDecision ${id} failed`, e); return {}; }
+  const [health, reproposal] = await Promise.all([
+    decisionForViewer(id).catch((e) => { console.warn(`getDecision ${id} failed`, e); return undefined; }),
+    reproposalForViewer(id).catch((e) => { console.warn(`re-proposal ${id} failed`, e); return undefined; }),
+  ]);
+  return { health, reproposal };
 });
 
 /** Macro "history of this problem": the configured incident, else the incident the page is about. */

@@ -17,6 +17,7 @@ import { confluence, jira } from '../ingest/clients';
 import { SqlIndex } from '../store/sql';
 import { matchConfig } from '../store/settings';
 import { storeRules } from './change';
+import { analyseReproposal } from './reproposal';
 
 const PREFIX = 'decision:';
 const KEY = (pageId: string) => `${PREFIX}${pageId}`;
@@ -29,6 +30,7 @@ export async function analyseDecision(pageId: string): Promise<DecisionHealth | 
   const { cfg, site } = await matchConfig();
   const m = mapConfluencePage(await confluence.page(pageId), site, cfg);
   await storeRules(m).catch((e) => console.warn(`deja-vu: rules of ${pageId} failed`, e)); // guides, ADRs, runbooks: rules for change checks
+  await analyseReproposal(m).catch((e) => console.warn(`deja-vu: re-proposal check of ${pageId} failed`, e)); // proposals only (item 16)
   if (!isDecision(m.doc)) { await kvs.delete(KEY(pageId)).catch(() => undefined); return undefined; }
   const res = await matchRisk(m, index);
   const cited = await citingIncidents(m.doc.id, m.doc.occurredAt, index);
