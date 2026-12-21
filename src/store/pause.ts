@@ -54,7 +54,7 @@ export async function adminPaused(): Promise<boolean> {
   return s.paused && s.reason === 'admin';
 }
 
-export const PAUSED_MESSAGE = 'Déjà Vu is paused by a Jira admin: nothing new is analysed until it is resumed on the admin page.';
+export const PAUSED_MESSAGE = 'Déjà Vu is paused by an admin: nothing new is analysed until it is resumed on the admin page.';
 
 export async function setPaused(paused: boolean, accountId: string): Promise<PauseState> {
   if (paused) await kvs.set(KEY, { since: new Date().toISOString(), by: accountId });
