@@ -21,6 +21,8 @@ import type { Expert, FixDraft, TriageBrief } from '../core/triage';
 import { index, onlyVisible, related } from './related';
 import { findExperts } from '../core/people';
 import { getSettings } from '../store/settings';
+import { PAUSED_MESSAGE, adminPaused } from '../store/pause';
+import { countWork } from '../store/usage';
 import { ask } from './llm';
 import { boardFor, getCase, openCase } from './cases';
 import type { Board } from './cases';
@@ -127,7 +129,10 @@ export async function analyse(issueKey: string, opts: { brief: boolean }): Promi
 
 /** The stored analysis as this viewer may see it. Analyses once if the issue was never analysed. */
 export async function analysisForViewer(issueKey: string): Promise<{ analysis: Analysis; visible: RelatedResult; hidden: number }> {
-  const analysis = (await readAnalysis(issueKey)) ?? (await analyse(issueKey, { brief: false }));
+  const stored = await readAnalysis(issueKey);
+  if (!stored && (await adminPaused().catch(() => false))) throw new Error(PAUSED_MESSAGE);
+  if (!stored) countWork('viewAnalyses');
+  const analysis = stored ?? (await analyse(issueKey, { brief: false }));
   const visible = await onlyVisible(analysis.result);
   const count = (r: RelatedResult) => r.recurrence.items.length + r.debt.length + r.postmortems.length + r.background.length + r.related.length;
   return { analysis, visible, hidden: count(analysis.result) - count(visible) };
