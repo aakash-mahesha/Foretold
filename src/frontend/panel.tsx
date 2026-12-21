@@ -434,14 +434,15 @@ const App = () => {
 
   const [waiting, setWaiting] = useState<'indexing' | 'unconfigured' | null>(null);
   const [analysedAt, setAnalysedAt] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
   const load = () => {
     setError(null);
-    call<{ result?: RelatedResult; analysedAt?: string; error?: string; indexing?: boolean; unconfigured?: boolean }>('getRelated')
+    call<{ result?: RelatedResult; analysedAt?: string; error?: string; indexing?: boolean; unconfigured?: boolean; paused?: boolean }>('getRelated')
       .then((r) => {
         if (r.error) return setError(r.error);
         if (r.indexing) return setWaiting('indexing');
         if (r.unconfigured) return setWaiting('unconfigured');
-        setWaiting(null); setRes(r.result ?? null); setAnalysedAt(r.analysedAt ?? null);
+        setWaiting(null); setRes(r.result ?? null); setAnalysedAt(r.analysedAt ?? null); setPaused(r.paused === true);
       })
       .catch((e) => setError(String(e)));
   };
@@ -622,6 +623,7 @@ const App = () => {
       {!rec.count && !res.debt.length && !docs.length && !res.related.length
         ? <Text>Nothing in the indexed history looks related to this issue.</Text> : null}
 
+      {paused ? <Text size="small" color="color.text.warning">Déjà Vu is paused by an admin: showing saved results; nothing new is analysed until it is resumed.</Text> : null}
       <Inline space="space.100" alignBlock="center" shouldWrap>
         <Text size="small" color="color.text.subtlest">{`Analysed ${analysedAt ? analysedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ''} when this issue was created or last changed · deterministic match over ${res.stats.indexed} indexed items, each result says why it matched.`}</Text>
         <Button appearance="subtle" isDisabled={busy} onClick={recheck}>Re-check</Button>
