@@ -29,6 +29,7 @@ import { findEntities } from '../src/core/doc';
 import { assessChange, candidateIds, isChangeRequest } from '../src/core/changerisk';
 import type { DecisionFacts } from '../src/core/changerisk';
 import { hintFrom, queryFor } from '../src/core/duplicate';
+import { queueClusters } from '../src/core/queue';
 import { fixesOf, harmsFrom, headline as runbookHeadline, namesUsed, renamesIn, shownFixes, staleNames } from '../src/core/runbook';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -417,6 +418,25 @@ for (const [sid, want] of Object.entries<any[]>(labels.meetings.pages)) {
 }
 if (dup.rows.length || VERBOSE) console.log(`duplicate warning: incidents warned right ${dup.warnedRight}/${dup.shouldWarn} (title only ${dup.titleOnlyRight}), wrong ${dup.warnedWrong}, false on first occurrence ${dup.falseOnFirst} (quiet right ${dup.quietRight}); tasks right ${dup.tasksRight}/${dup.tasksTracked}, wrong ${dup.tasksWrong}, on new work ${dup.tasksOnNew}\n  ${dup.rows.join('\n  ')}`);
 
+// ---------- item 11: queue clustering by known cause ----------
+// No new answer key: the planted clusters. Stress test: every labelled incident as if it were open in the OPS queue.
+// No group may mix two planted causes; each planted cause with 2+ incidents should be one group (not split).
+// The real snapshot's queue (its actually open incidents) is printed for reference.
+const labelledInc = facts.filter((i) => clusterOf.has(i.key) || oneOff.has(i.key));
+const causeLinks = new Map<string, string[]>();
+const stress = queueClusters('OPS', labelledInc.map((i) => ({ ...i, status: 'open' as const })), promiseFacts, causeLinks, new Map(), NOW);
+const causeOf = (k: string) => clusterOf.get(k) ?? `one-off:${k}`;
+const qMixed = stress.clusters.filter((c) => new Set([...c.open, ...c.past].map((x) => causeOf(x.key))).size > 1).map((c) => c.open.map((x) => x.key).join('+'));
+const planted = new Map<string, number>();
+for (const i of labelledInc) if (clusterOf.has(i.key)) planted.set(clusterOf.get(i.key)!, (planted.get(clusterOf.get(i.key)!) ?? 0) + 1);
+const multi = [...planted].filter(([, n]) => n >= 2).map(([c]) => c);
+const groupsPer = (c: string) => stress.clusters.filter((g) => g.open.some((x) => clusterOf.get(x.key) === c)).length + stress.alone.filter((x) => clusterOf.get(x.key) === c).length;
+const qSplit = multi.filter((c) => groupsPer(c) !== 1);
+const qWhole = multi.length - qSplit.length;
+const real = queueClusters('OPS', facts, promiseFacts, causeLinks, new Map(), NOW);
+if (qMixed.length || qSplit.length || VERBOSE) console.log(`queue clusters: stress ${stress.clusters.length} groups, ${stress.alone.length} alone; mixed ${qMixed.join(' ') || '-'}; split causes ${qSplit.map((c) => `${c} (${groupsPer(c)} groups)`).join(', ') || '-'}`);
+console.log(`queue (snapshot, OPS): ${real.openTotal} open; ${real.clusters.map((c) => `[${c.open.map((x) => x.key).join(',')} + ${c.past.length} earlier, promises ${c.promises.map((p) => p.key).join(',') || '-'}]`).join(' ') || 'no groups'}; alone ${real.alone.map((x) => x.key).join(',') || '-'}`);
+
 const summary: Record<string, number> = {
   insightsYearlyPattern: yearlyOk ? 1 : 0,
   insightsTopProblem: topOk ? 1 : 0,
@@ -449,6 +469,8 @@ const summary: Record<string, number> = {
   duplicateWrongTicket: dup.warnedWrong + dup.tasksWrong,
   duplicateTaskRight: dup.tasksRight,
   duplicateTaskOnNewWork: dup.tasksOnNew,
+  queueMixedGroups: qMixed.length,
+  queueWholeCauses: +(qWhole / Math.max(multi.length, 1)).toFixed(3),
   changeRiskLevelAccuracy: +(cr.right / Math.max(cr.total, 1)).toFixed(3),
   changeRiskCiteRecall: +(cr.groupsMet / Math.max(cr.groups, 1)).toFixed(3),
   changeRiskForbiddenCites: cr.forbidden,
