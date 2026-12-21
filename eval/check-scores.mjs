@@ -29,6 +29,8 @@ const FEATURE_MIN = {
   problemLinkPrecision: 0.95, // incidents a proposed Problem would link that really belong to the cluster
   planFlagPrecision: 0.65, // incidents/decisions flagged on planned items that are among their labelled history
   planFlagRecall: 0.7,
+  changeVerdictAccuracy: 1, // seeded diffs: warn on the two that broke migration rules before, ok on safe/unrelated ones
+  changeProofRecall: 1, // the incident where the broken rule caused an outage is cited
 };
 const FEATURE_MAX = {
   decisionForbiddenIncidents: 0, // look-alike incidents (e.g. the PayRail outage) on a decision banner
