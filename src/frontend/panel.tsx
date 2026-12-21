@@ -3,33 +3,26 @@
 
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Button, Heading, Inline, LineChart, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
-  SectionMessage, Spinner, Stack, Strong, Text, User, UserPicker,
+  Box, Button, Heading, Inline, LineChart, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
+  SectionMessage, Spinner, Stack, Strong, Text, User, UserPicker, xcss,
 } from '@forge/react';
 import { call } from './call';
 import { AskDejaVu } from './ask';
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
 import type { Expert, ExpertResponse, FixDraft, TriageBrief, TriageCase } from '../core/triage';
 import type { ProblemProposal } from '../core/problem';
+import { debtSummary, docPurpose, matchLabel, occurrenceRows, occurrencesSummary, promisedAfter, readableReasons, relatedSummary } from '../core/explain';
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
 const statusLozenge = (h: Hit) => (h.status === 'done' ? 'success' : h.status === 'inprogress' ? 'inprogress' : 'new');
-const kindLabel = (h: Hit) => ({ adr: 'Decision', rfc: 'RFC', runbook: 'Runbook', postmortem: 'Postmortem', 'capacity-plan': 'Plan', guide: 'Guide' } as Record<string, string>)[h.subkind ?? ''] ?? (h.kind === 'design' ? 'Design' : h.kind);
 
-function Reasons({ hit }: { hit: Hit }) {
-  if (!hit.reasons.length) return null;
-  return <Text size="small" color="color.text.subtlest">{hit.reasons.map((r) => r.text).join(' · ')}</Text>;
-}
+const rowBox = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'radius.medium', padding: 'space.100' });
+const short = (t: string, n = 80) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
 
-function ItemTitle({ hit, tag }: { hit: Hit; tag?: string }) {
-  return (
-    <Inline space="space.100" alignBlock="center" shouldWrap>
-      <Link href={hit.url} openNewTab>{hit.id.startsWith('jira:') ? `${hit.key} ${hit.title}` : hit.title}</Link>
-      {tag ? <Lozenge>{tag}</Lozenge> : null}
-      {hit.statusText ? <Lozenge appearance={statusLozenge(hit)}>{hit.statusText}</Lozenge> : null}
-    </Inline>
-  );
+/** The raw match evidence, readable, shown only on request. */
+function Why({ hit }: { hit: Hit }) {
+  return <Text size="small" color="color.text.subtlest">{`Why it matched: ${readableReasons(hit).join(' · ')}`}</Text>;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -300,6 +293,8 @@ const App = () => {
   const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [confirm, setConfirm] = useState<DebtItem | null>(null);
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState(false);
+  const [showRelated, setShowRelated] = useState(false);
 
   const [waiting, setWaiting] = useState<'indexing' | 'unconfigured' | null>(null);
   const [analysedAt, setAnalysedAt] = useState<string | null>(null);
@@ -325,6 +320,9 @@ const App = () => {
   // Promised for this problem vs. open work only reached through a shared document (stored results without the flag count as promised).
   const promised = res.debt.filter((d) => d.promised !== false);
   const nearby = res.debt.filter((d) => d.promised === false);
+  const rows = occurrenceRows(rec.items, res.query);
+  // Postmortems first, then the pages to read (runbooks, decisions, designs).
+  const docs = [...res.postmortems.slice(0, 2), ...res.background.slice(0, 4)];
   const unlinked = rec.items.filter((h) => !h.reasons.some((r) => r.text.startsWith('linked in Jira')));
 
   const recheck = async () => {
@@ -373,64 +371,117 @@ const App = () => {
       {res.query.kind === 'incident' ? <PortalToggle /> : null}
 
       {promised.length ? (
-        <Section title="Open follow-up debt">
+        <Section title="Promised fixes that are not done">
+          <Text size="small">{debtSummary(promised)}</Text>
           {promised.map((d) => (
-            <Stack key={d.id} space="space.050">
-              <ItemTitle hit={d} />
-              <Inline space="space.100" alignBlock="center" shouldWrap>
-                <Text size="small">{d.assignee?.name ?? 'Unassigned'} · open {d.ageDays} days{d.overdueDays ? ` · overdue ${d.overdueDays} days` : ''}{d.via ? ` · from ${d.via}` : ''}</Text>
-                <Button appearance="warning" isDisabled={busy} onClick={() => setConfirm(d)}>Escalate</Button>
-              </Inline>
-              <Reasons hit={d} />
-            </Stack>
+            <Box key={d.id} xcss={rowBox}>
+              <Stack space="space.075">
+                <Inline space="space.100" alignBlock="center" shouldWrap>
+                  <Link href={d.url} openNewTab>{d.key}</Link>
+                  <Text size="small">{short(d.title)}</Text>
+                </Inline>
+                <Inline space="space.100" alignBlock="center" shouldWrap>
+                  {d.overdueDays ? <Lozenge appearance="removed">{`${d.overdueDays} days overdue`}</Lozenge> : <Lozenge appearance="moved">{`open ${d.ageDays} days`}</Lozenge>}
+                  {d.statusText ? <Lozenge appearance={statusLozenge(d)}>{d.statusText}</Lozenge> : null}
+                  <Text size="small" color="color.text.subtle">{`${d.assignee?.name ?? 'Unassigned'}${promisedAfter(d.via) ? ` · promised after ${promisedAfter(d.via)}` : ''}`}</Text>
+                  <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => setConfirm(d)}>Escalate</Button>
+                </Inline>
+                {why ? <Why hit={d} /> : null}
+              </Stack>
+            </Box>
           ))}
         </Section>
       ) : null}
 
       {nearby.length ? (
-        <Section title="Also open nearby">
-          <Text size="small" color="color.text.subtlest">Open work from other problems, connected through a shared document. Not promised for this one.</Text>
+        <Section title="Also open on the same system">
+          <Text size="small" color="color.text.subtlest">Open work from other problems, connected through a shared page. Not promised for this one.</Text>
           {nearby.map((d) => (
-            <Stack key={d.id} space="space.050">
-              <ItemTitle hit={d} />
-              <Text size="small">{d.assignee?.name ?? 'Unassigned'} · open {d.ageDays} days{d.via ? ` · ${d.via}` : ''}</Text>
-            </Stack>
+            <Box key={d.id} xcss={rowBox}>
+              <Inline space="space.100" alignBlock="center" shouldWrap>
+                <Link href={d.url} openNewTab>{d.key}</Link>
+                <Text size="small">{short(d.title)}</Text>
+                <Text size="small" color="color.text.subtle">{`${d.assignee?.name ?? 'Unassigned'} · open ${d.ageDays} days`}</Text>
+              </Inline>
+            </Box>
           ))}
         </Section>
       ) : null}
 
-      {rec.items.length ? (
-        <Section title="Past occurrences and how they were fixed">
-          {rec.items.map((h) => (
-            <Stack key={h.id} space="space.050">
-              <ItemTitle hit={h} />
-              <Text size="small">{day(h.occurredAt)}{h.resolution ? ` · Fix: ${h.resolution}` : ''}</Text>
-              <Reasons hit={h} />
-            </Stack>
+      {rows.length ? (
+        <Section title="How it was fixed before">
+          <Text size="small">{occurrencesSummary(rows)}</Text>
+          {rows.map((r) => (
+            <Box key={r.hit.id} xcss={rowBox}>
+              <Stack space="space.075">
+                <Inline space="space.100" alignBlock="center" shouldWrap>
+                  <Lozenge>{r.date}</Lozenge>
+                  <Link href={r.hit.url} openNewTab>{r.hit.key}</Link>
+                  <Text size="small">{short(r.hit.title)}</Text>
+                </Inline>
+                <Inline space="space.100" alignBlock="start" shouldWrap>
+                  {r.fixKind === 'stopgap' ? <Lozenge appearance="moved">Stop-gap</Lozenge> : r.fix ? <Lozenge appearance="success">Fix</Lozenge> : r.hit.status !== 'done' ? <Lozenge appearance="inprogress">Still open</Lozenge> : <Lozenge>No fix recorded</Lozenge>}
+                  {r.fix ? <Text size="small">{short(r.fix, 180)}</Text> : null}
+                </Inline>
+                <Inline space="space.100" alignBlock="center" shouldWrap>
+                  <Text size="small" color="color.text.subtle">{r.hit.status === 'done' ? `Came back after ${r.cameBackAfterDays} days` : `${r.cameBackAfterDays} days before this one`}</Text>
+                  <Lozenge appearance={matchLabel(r.hit).look}>{matchLabel(r.hit).text}</Lozenge>
+                </Inline>
+                {why ? <Why hit={r.hit} /> : null}
+              </Stack>
+            </Box>
           ))}
           {unlinked.length ? <Button isDisabled={busy} onClick={linkAll}>{`Link ${unlinked.length} past occurrence${unlinked.length > 1 ? 's' : ''} to this issue`}</Button> : null}
         </Section>
       ) : null}
 
-      {res.postmortems.length ? (
-        <Section title="Postmortems">
-          {res.postmortems.slice(0, 4).map((h) => <Stack key={h.id} space="space.050"><ItemTitle hit={h} /><Reasons hit={h} /></Stack>)}
-        </Section>
-      ) : null}
-
-      {res.background.length ? (
-        <Section title="Read first">
-          {res.background.slice(0, 5).map((h) => <Stack key={h.id} space="space.050"><ItemTitle hit={h} tag={kindLabel(h)} /><Text size="small">Written {day(h.occurredAt)}</Text><Reasons hit={h} /></Stack>)}
+      {docs.length ? (
+        <Section title="Read before you act">
+          <Text size="small">{`${docs.length === 1 ? 'One page explains' : `${docs.length} pages explain`} this problem: what was learned, how to handle it, and why it is set up this way.`}</Text>
+          {docs.map((h) => {
+            const d = docPurpose(h);
+            return (
+              <Box key={h.id} xcss={rowBox}>
+                <Stack space="space.050">
+                  <Inline space="space.100" alignBlock="center" shouldWrap>
+                    <Lozenge appearance={d.kind === 'Postmortem' ? 'removed' : d.kind === 'Runbook' ? 'inprogress' : d.kind === 'Decision' ? 'moved' : 'default'}>{d.kind}</Lozenge>
+                    <Link href={h.url} openNewTab>{short(h.title, 90)}</Link>
+                  </Inline>
+                  <Text size="small" color="color.text.subtle">{`${d.purpose}${d.source ? ` · ${d.source}` : ''} · written ${day(h.occurredAt)}`}</Text>
+                  {why ? <Why hit={h} /> : null}
+                </Stack>
+              </Box>
+            );
+          })}
         </Section>
       ) : null}
 
       {res.related.length ? (
-        <Section title="Also related">
-          {res.related.slice(0, 4).map((h) => <Stack key={h.id} space="space.050"><ItemTitle hit={h} /><Reasons hit={h} /></Stack>)}
+        <Section title="Looks similar, probably not the same">
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Text size="small">{relatedSummary(res.related.slice(0, 4))}</Text>
+            <Button appearance="subtle" spacing="compact" onClick={() => setShowRelated(!showRelated)}>{showRelated ? 'Hide' : 'Show them'}</Button>
+          </Inline>
+          {showRelated ? res.related.slice(0, 4).map((h) => (
+            <Box key={h.id} xcss={rowBox}>
+              <Stack space="space.050">
+                <Inline space="space.100" alignBlock="center" shouldWrap>
+                  <Link href={h.url} openNewTab>{h.id.startsWith('jira:') ? h.key : short(h.title, 90)}</Link>
+                  {h.id.startsWith('jira:') ? <Text size="small">{short(h.title)}</Text> : null}
+                  <Lozenge appearance={matchLabel(h).look}>{matchLabel(h).text}</Lozenge>
+                </Inline>
+                {why ? <Why hit={h} /> : null}
+              </Stack>
+            </Box>
+          )) : null}
         </Section>
       ) : null}
 
-      {!rec.count && !res.debt.length && !res.postmortems.length && !res.background.length && !res.related.length
+      {rows.length || docs.length || promised.length ? (
+        <Button appearance="subtle" spacing="compact" onClick={() => setWhy(!why)}>{why ? 'Hide why each item matched' : 'Show why each item matched'}</Button>
+      ) : null}
+
+      {!rec.count && !res.debt.length && !docs.length && !res.related.length
         ? <Text>Nothing in the indexed history looks related to this issue.</Text> : null}
 
       <Inline space="space.100" alignBlock="center" shouldWrap>
