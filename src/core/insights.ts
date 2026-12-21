@@ -29,6 +29,7 @@ export interface PromiseFact {
   createdAt: string;
   dueDate?: string;
   status: 'open' | 'inprogress' | 'done';
+  doneAt?: string; // when it was resolved (done promises), for the debt-over-time line
   problem?: string;
   repeatedWhileOpen: boolean;
   repeatKeys?: string[]; // incidents of its problem that happened after it was opened (open promises only)
@@ -57,6 +58,9 @@ export interface Insights {
   problems: ProblemSummary[];
   promisesByOwner: { owner: string; kind: 'Overdue' | 'Not yet due'; promises: number }[];
   promiseAge: { bucket: string; promises: number }[];
+  // Per month, last 12: the share of incidents that were repeats over the 3 months ending then (one month is too few
+  // incidents to read), and the promises open and overdue at the month's end (or now, for the current month).
+  trend: { month: string; incidents3m: number; repeatRate3m: number; openPromises: number; overduePromises: number }[];
   decisions: DecisionFact[];
   lastYear: { window: string; incidents: IncidentFact[]; yearly: { problem: string; title: string; dates: string[]; expect: string }[] };
 }
@@ -102,7 +106,7 @@ export function promiseFactsOf(actions: Doc[], linked: Map<string, Doc>, inciden
     const repeatKeys = p && doc.status !== 'done' ? incidents.filter((i) => i.problem === p && i.date > doc.occurredAt).sort((a, b) => a.date.localeCompare(b.date)).map((i) => i.key) : [];
     return {
       key: doc.key, title: doc.title, url: doc.url, owner: doc.assignee?.name ?? 'Unassigned', ownerId: doc.assignee?.accountId,
-      createdAt: doc.occurredAt, dueDate: doc.dueDate, status: doc.status, problem: p, repeatedWhileOpen: repeatKeys.length > 0, repeatKeys,
+      createdAt: doc.occurredAt, dueDate: doc.dueDate, status: doc.status, doneAt: doc.status === 'done' ? doc.resolvedAt : undefined, problem: p, repeatedWhileOpen: repeatKeys.length > 0, repeatKeys,
     };
   });
 }
@@ -158,6 +162,22 @@ export function aggregate(f: InsightFacts, now = new Date().toISOString()): Insi
     { bucket: '90 to 180 days', promises: bucket(90, 180) }, { bucket: 'Over 180 days', promises: bucket(180, 1e9) },
   ];
 
+  // Over time. A done promise with no resolution date (facts stored before doneAt existed) is left out of the past
+  // months rather than guessed; it was already closed by the time the facts were built.
+  const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 1)).toISOString(); };
+  const monthList = [...new Set(months)];
+  const trend = monthList.map((m) => {
+    const end = monthEnd(m) < now ? monthEnd(m) : now;
+    const start = new Date(Date.parse(end) - 91 * DAY).toISOString();
+    const win = f.incidents.filter((i) => i.date >= start && i.date < end);
+    const openAt = f.promises.filter((p) => p.createdAt < end && (p.status !== 'done' ? true : !!p.doneAt && p.doneAt >= end));
+    const overdueAt = openAt.filter((p) => !!p.dueDate && Date.parse(`${p.dueDate}T00:00:00Z`) < Date.parse(end));
+    return {
+      month: m, incidents3m: win.length, repeatRate3m: win.length ? Math.round((win.filter((i) => i.repeat).length / win.length) * 100) : 0,
+      openPromises: openAt.length, overduePromises: overdueAt.length,
+    };
+  });
+
   // This time last year: what happened in the coming three weeks, a year ago; and problems that come back yearly.
   const from = new Date(Date.parse(now) - 365 * DAY), to = new Date(from.getTime() + 21 * DAY);
   const lastYearIncidents = f.incidents.filter((i) => Date.parse(i.date) >= from.getTime() && Date.parse(i.date) <= to.getTime());
@@ -174,7 +194,7 @@ export function aggregate(f: InsightFacts, now = new Date().toISOString()): Insi
       medianPromiseAgeDays: ages.length ? Math.round(ages[Math.floor(ages.length / 2)]) : 0,
       decisionsToRevisit: f.decisions.filter((d) => d.verdict === 'revisit').length, recurringProblems: problems.length,
     },
-    byMonth, byService90, problems, promisesByOwner, promiseAge,
+    byMonth, byService90, problems, promisesByOwner, promiseAge, trend,
     decisions: f.decisions.filter((d) => d.verdict !== 'quiet').sort((a, b) => (a.verdict === b.verdict ? b.incidents.length - a.incidents.length : a.verdict === 'revisit' ? -1 : 1)),
     lastYear: { window: `${from.toISOString().slice(0, 10)} to ${to.toISOString().slice(0, 10)}`, incidents: lastYearIncidents, yearly },
   };

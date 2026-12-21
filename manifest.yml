@@ -32,6 +32,20 @@ modules:
       render: native
       title: Déjà Vu
 
+  # Phase 7: is the same trouble coming back, and is the promise debt shrinking? (repeat rate and open promises by month)
+  jira:dashboardGadget:
+    - key: deja-vu-trend
+      title: "Déjà Vu: is it getting better?"
+      description: Repeat incidents and open postmortem promises, month by month.
+      thumbnail: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: gadget
+      render: native
+      resolver:
+        function: resolver
+      edit:
+        resource: gadget
+        render: native
+
   # Living decisions (item 15): a banner on decision pages whose stated risk came true since they were written.
   confluence:pageBanner:
     - key: deja-vu-decision-banner
@@ -200,7 +214,72 @@ modules:
         - check-change
         - check-deploy
 
+  # Item 22: a Jira Automation action. Automation lists only actions referenced by an actionProvider.
+  automation:actionProvider:
+    - key: deja-vu-automation
+      actions:
+        - dv-find-history
+
   action:
+    - key: dv-find-history
+      name: "Déjà Vu: find related history"
+      function: automation-history-fn
+      actionVerb: GET
+      description: Look up a work item's history - earlier occurrences of the same problem, how they were fixed, and open postmortem promises - for later rule steps.
+      config:
+        resource: automation
+        render: native
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: true
+          description: A work item key such as OPS-51, usually the smart value issue.key.
+      outputs:
+        isRepeat:
+          type: boolean
+          nullable: false
+          description: True when an earlier occurrence of the same problem was found
+        occurrence:
+          type: integer
+          nullable: false
+          description: This is the Nth occurrence (0 when there is no earlier one)
+        earlierKeys:
+          type: string
+          nullable: false
+          description: Earlier occurrences, newest first, comma-separated
+        lastKey:
+          type: string
+          nullable: false
+          description: The most recent earlier occurrence
+        lastFix:
+          type: string
+          nullable: false
+          description: How the most recent earlier occurrence was resolved
+        openPromises:
+          type: integer
+          nullable: false
+          description: Open postmortem promises made for this problem
+        overduePromises:
+          type: integer
+          nullable: false
+          description: Of those, how many are overdue
+        promiseKeys:
+          type: string
+          nullable: false
+          description: The open promises, comma-separated
+        readFirstUrl:
+          type: string
+          nullable: false
+          description: Link to it
+        summary:
+          type: string
+          nullable: false
+          description: A short plain-text summary for a comment or message
+      outputContext:
+        entityName: history
+        outputType: OBJECT
+        outputDomain: dejavu
     - key: get-evidence
       name: Get history evidence
       function: get-evidence-fn
@@ -460,6 +539,8 @@ modules:
       handler: index.checkChangeAction
     - key: check-deploy-fn
       handler: index.checkDeployAction
+    - key: automation-history-fn
+      handler: index.automationHistoryAction
     - key: check-plan-fn
       handler: index.checkPlanAction
     - key: propose-problem-fn
@@ -499,6 +580,10 @@ resources:
     path: src/frontend/glance.tsx
   - key: board
     path: src/frontend/home.tsx
+  - key: gadget
+    path: src/frontend/gadget.tsx
+  - key: automation
+    path: src/frontend/automation.tsx
   - key: banner
     path: src/frontend/banner.tsx
   - key: history
