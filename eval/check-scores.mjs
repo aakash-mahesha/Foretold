@@ -27,6 +27,8 @@ const FEATURE_MIN = {
   decisionIncidentRecall: 0.85,
   problemStateAccuracy: 0.9, // Problem proposed exactly from the 3rd occurrence of a planted cluster
   problemLinkPrecision: 0.95, // incidents a proposed Problem would link that really belong to the cluster
+  planFlagPrecision: 0.65, // incidents/decisions flagged on planned items that are among their labelled history
+  planFlagRecall: 0.7,
 };
 const FEATURE_MAX = {
   decisionForbiddenIncidents: 0, // look-alike incidents (e.g. the PayRail outage) on a decision banner

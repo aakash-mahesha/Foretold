@@ -11,6 +11,7 @@ import { analyse } from './services/triage';
 import { analyseDecision, isDecisionJob, refreshDecisionsFor, runDecisionJob } from './services/decisions';
 import { prefillReview } from './services/problems';
 import { countReport, syncKnownIssue } from './services/known';
+import { syncGuard } from './services/guard';
 import { indexIssue, indexPage, runCrawl, startCrawl } from './ingest/indexer';
 import type { CrawlJob } from './ingest/indexer';
 import { crawlIsLive, getSettings, getStatus } from './store/settings';
@@ -53,6 +54,9 @@ export async function onIssueEvent(event: any): Promise<void> {
     // Portal deflection: keep the published known issue current, and count a new incident that repeats one.
     if (stored) await syncKnownIssue(stored.doc).catch((e) => console.warn(`deja-vu: known issue ${key} sync failed`, e));
     if (analysis && String(event?.eventType ?? '').includes('created')) await countReport(analysis.result).catch(() => undefined);
+    // Workflow condition data: promises of this problem, and this item itself if it is a promise.
+    const promises = [...(stored?.doc.kind === 'action' ? [key] : []), ...(analysis?.result.debt.filter((d) => d.promised !== false).map((d) => d.key) ?? [])];
+    for (const p of [...new Set(promises)].slice(0, 5)) await syncGuard(p).catch((e) => console.warn(`deja-vu: guard ${p} failed`, e));
     // A new or changed incident can change what a decision page's banner says: re-check the decisions it matched.
     if (analysis?.result.query.kind === 'incident') {
       await refreshDecisionsFor(analysis.result.background.filter((h) => h.kind === 'design' && h.id.startsWith('conf:')).map((h) => h.key));

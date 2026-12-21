@@ -10,6 +10,7 @@ import { caseForViewer, triageBoard } from '../services/triage';
 import { escalate, fixDidNotStick, followupDebt, linkAsRelated, related } from '../services/related';
 import { decisionForViewer, listDecisions } from '../services/decisions';
 import { createProblem, proposalForViewer } from '../services/problems';
+import { planForViewer } from '../services/plan';
 import { forViewer } from '../core/revisit';
 import { jira } from '../ingest/clients';
 
@@ -199,4 +200,14 @@ export async function proposeProblemAction(payload: ActionPayload, context?: Act
   } catch (e: any) {
     return { error: String(e?.message ?? e) };
   }
+}
+
+/** Sprint / backlog memory: risks in the planned work (a sprint, given items, or the open backlog). */
+export async function checkPlanAction(payload: ActionPayload) {
+  const keys = str(payload.issueKeys)?.split(/[\s,]+/).map((k) => k.trim().toUpperCase()).filter((k) => /^[A-Z][A-Z0-9]+-\d+$/.test(k));
+  const sprintId = str(payload.sprintId);
+  try {
+    const r = await planForViewer({ issueKeys: keys?.length ? keys : undefined, sprintId: sprintId && /^\d+$/.test(sprintId) ? sprintId : undefined });
+    return { scope: r.scope, risky: r.risky, total: r.items.length, items: r.items.filter((i) => i.risk !== 'none').map((i) => ({ key: i.key, title: i.title, url: i.url, risk: i.risk, flags: i.flags.map((f) => ({ kind: f.kind, text: f.text, keys: f.keys })) })), clear: r.items.filter((i) => i.risk === 'none').map((i) => i.key) };
+  } catch (e: any) { return { error: String(e?.message ?? e) }; }
 }

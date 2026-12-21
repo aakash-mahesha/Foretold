@@ -16,6 +16,9 @@ import { findRelated } from '../src/core/match';
 import { buildEvidence } from '../src/core/evidence';
 import { detectFixDidNotStick } from '../src/core/stick';
 import { DEFAULT_PROBLEM_THRESHOLD, proposeProblem } from '../src/core/problem';
+import { planReport } from '../src/core/plan';
+import type { DecisionVerdict } from '../src/core/plan';
+import type { Hit } from '../src/core/match';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VERBOSE = process.argv.includes('--verbose');
@@ -49,6 +52,7 @@ const textOf = (id: string): IncidentText | undefined => {
 
 const dec = { verdictRight: 0, verdictTotal: 0, condRight: 0, condTotal: 0, tp: 0, fp: 0, fn: 0, forbidden: 0 };
 const decRows: string[] = [];
+const verdicts = new Map<string, DecisionVerdict>(); // every decision page's verdict, for the planning check
 for (const [seedId, want] of Object.entries<any>(labels.decisions)) {
   const pageId = pageOf(seedId);
   const m = pageId ? byId.get(`conf:${pageId}`) : undefined;
@@ -58,6 +62,7 @@ for (const [seedId, want] of Object.entries<any>(labels.decisions)) {
   const ids = [...(res ? riskIncidents(res, m.doc.occurredAt).map((h) => h.id) : []), ...cited.map((c) => c.s.doc.id)];
   const h = buildDecisionHealth(m, res, ids.map(textOf).filter((x): x is IncidentText => !!x), cfg, NOW, cited);
 
+  verdicts.set(m.doc.key, { verdict: h.verdict, headline: h.headline });
   const verdictOk = want.verdict === 'not-revisit' ? h.verdict !== 'revisit' : h.verdict === want.verdict;
   dec.verdictTotal++; if (verdictOk) dec.verdictRight++;
   if (typeof want.conditionMet === 'boolean') { dec.condTotal++; if (h.conditions.some((c) => c.met) === want.conditionMet) dec.condRight++; }
@@ -108,7 +113,59 @@ for (const q of truth.queries.filter((x: any) => x.kind === 'incident')) {
   if (p.state !== want) probRows.push(`${q.ref} (${c ?? 'one-off'} #${position}): ${p.state}, want ${want} (occurrence ${p.occurrence})`);
 }
 
+// ---------- item 5: sprint / backlog memory ----------
+// The planning items in the ground truth (epics, stories, tasks): incidents and decisions flagged on each must be
+// among its labelled older items (precision), and the labelled ones should be flagged (recall).
+
+for (const m of [...byId.values()].filter((x) => isDecision(x.doc) && !verdicts.has(x.doc.key))) {
+  const res = await matchRisk(m, index, NOW);
+  const h = buildDecisionHealth(m, res, [], cfg, NOW, await citingIncidents(m.doc.id, m.doc.occurredAt, index));
+  verdicts.set(m.doc.key, { verdict: h.verdict, headline: h.headline });
+}
+function hitOfDoc(d: Mapped['doc']): Hit {
+  return { id: d.id, key: d.key, title: d.title, url: d.url, kind: d.kind, status: d.status, occurredAt: d.occurredAt, score: 0, signals: { lex: 0, sig: 0, tech: 0, ent: 0, link: 0 }, reasons: [], services: d.services };
+}
+const plan = { tp: 0, fp: 0, fn: 0, flagged: 0, total: 0 };
+// Later repeats per incident, as the badge table stores them in the app (each incident's earlier repeats, inverted).
+const laterRepeats = new Map<string, Hit[]>();
+for (const s of index.all().filter((x) => x.doc.kind === 'incident')) {
+  const r = await findRelated(s, index, { asOf: s.doc.occurredAt, now: NOW });
+  for (const h of r.recurrence.items) laterRepeats.set(h.key, [...(laterRepeats.get(h.key) ?? []), hitOfDoc(s.doc)]);
+}
+const planRows: string[] = [];
+const hitOf = hitOfDoc;
+for (const q of truth.queries.filter((x: any) => ['epic', 'story', 'task'].includes(x.kind))) {
+  const m = docOf(q.ref);
+  if (!m) continue;
+  const res = await findRelated({ doc: m.doc, f: extractFeatures(m.doc, m.content) }, index, { asOf: NOW, now: NOW });
+  const pmIncidents = new Map<string, Hit[]>();
+  for (const pm of res.postmortems) {
+    const [d] = await index.load([pm.id]);
+    const ids = [...(d?.doc.links.map((l) => l.target) ?? []), ...(d?.doc.mentions ?? [])].filter((t) => t.startsWith('jira:'));
+    pmIncidents.set(pm.id, (await index.load(ids)).filter((s) => s.doc.kind === 'incident').map((s) => hitOf(s.doc)));
+  }
+  const [item] = planReport([{ res, status: m.doc.statusText ?? m.doc.status, pmIncidents, laterRepeats }], verdicts, NOW).items;
+  const got = new Set(item.flags.filter((f) => f.kind === 'incidents' || f.kind === 'decision').flatMap((f) => f.keys));
+  const labelled = new Set<string>(q.recall.map((r: any) => r.ref));
+  // An incident counts as labelled when its own postmortem is labelled, or when it is in the same planted cluster as a
+  // labelled incident (another occurrence of the same problem).
+  for (const r of [...labelled]) {
+    const d = byId.get(`conf:${r}`)?.doc ?? docOf(r)?.doc;
+    if (d?.kind === 'postmortem') for (const t of [...d.links.map((l) => l.target), ...d.mentions]) if (t.startsWith('jira:') && docOf(t.slice(5))?.doc.kind === 'incident') labelled.add(t.slice(5));
+  }
+  for (const r of [...labelled]) { const c = clusterOf.get(r); if (c) for (const [k, cc] of clusterOf) if (cc === c) labelled.add(k); }
+  const expected = q.recall.map((r: any) => r.ref as string).filter((k) => { const d = docOf(k)?.doc ?? byId.get(`conf:${k}`)?.doc; return d && (d.kind === 'incident' || (isDecision(d) && verdicts.get(d.key)?.verdict !== 'quiet')); });
+  plan.total++; if (item.risk !== 'none') plan.flagged++;
+  const extra = [...got].filter((k) => !labelled.has(k));
+  const missed = expected.filter((k) => !got.has(k));
+  plan.tp += [...got].filter((k) => labelled.has(k)).length; plan.fp += extra.length; plan.fn += missed.length;
+  if (extra.length || missed.length || VERBOSE) planRows.push(`${q.ref} [${item.risk}] got ${[...got].join(',') || '-'}${missed.length ? ` miss:${missed.join(',')}` : ''}${extra.length ? ` extra:${extra.join(',')}` : ''}`);
+}
+
 const summary: Record<string, number> = {
+  planFlagPrecision: +(plan.tp / Math.max(plan.tp + plan.fp, 1)).toFixed(3),
+  planFlagRecall: +(plan.tp / Math.max(plan.tp + plan.fn, 1)).toFixed(3),
+  planItemsFlagged: +(plan.flagged / Math.max(plan.total, 1)).toFixed(3),
   problemStateAccuracy: +(prob.right / Math.max(prob.total, 1)).toFixed(3),
   problemFalseProposals: prob.fp,
   problemLinkPrecision: +(prob.linkOk / Math.max(prob.linkTotal, 1)).toFixed(3),
@@ -119,6 +176,7 @@ const summary: Record<string, number> = {
   decisionForbiddenIncidents: dec.forbidden,
 };
 
+if (planRows.length) { console.log('planning items: flags vs labels'); for (const r of planRows) console.log(`  ${r}`); }
 if (probRows.length) { console.log('problems: misses and extras'); for (const r of probRows) console.log(`  ${r}`); }
 if (decRows.length) { console.log('decisions: problems'); for (const r of decRows) console.log(`  ${r}`); }
 console.log(JSON.stringify(summary, null, 2));
