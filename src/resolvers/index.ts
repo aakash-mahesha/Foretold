@@ -15,6 +15,7 @@ import demoSettings from '../../seed/settings.json';
 import { decisionForViewer } from '../services/decisions';
 import { reproposalForViewer } from '../services/reproposal';
 import { runbookForViewer } from '../services/runbook';
+import { meetingForViewer } from '../services/meetings';
 import { problemHistory } from '../services/history';
 import { createProblem, linkToProblem, proposalForViewer } from '../services/problems';
 import { forPortal, isPublished, listKnownIssues, setPublished } from '../services/known';
@@ -233,16 +234,18 @@ resolver.define('getBadgeDetail', async ({ context }) => {
 const pageIdOf = (context: any): string | undefined => context?.extension?.content?.id ? String(context.extension.content.id) : undefined;
 
 /** Page banner: the stored decision health of this page for the viewer (nothing for pages that are not decisions),
- * whether it re-proposes a rejected idea (item 16; proposals only), and runbook health (item 17; runbooks only). */
+ * whether it re-proposes a rejected idea (item 16; proposals only), runbook health (item 17; runbooks only), and
+ * meeting action items that already have tickets (item 19; meeting notes only). */
 resolver.define('getDecision', async ({ context }) => {
   const id = pageIdOf(context);
   if (!id) return {};
-  const [health, reproposal, runbook] = await Promise.all([
+  const [health, reproposal, runbook, meeting] = await Promise.all([
     decisionForViewer(id).catch((e) => { console.warn(`getDecision ${id} failed`, e); return undefined; }),
     reproposalForViewer(id).catch((e) => { console.warn(`re-proposal ${id} failed`, e); return undefined; }),
     runbookForViewer(id).catch((e) => { console.warn(`runbook ${id} failed`, e); return undefined; }),
+    meetingForViewer(id).catch((e) => { console.warn(`meeting ${id} failed`, e); return undefined; }),
   ]);
-  return { health, reproposal, runbook };
+  return { health, reproposal, runbook, meeting };
 });
 
 /** Macro "history of this problem": the configured incident, else the incident the page is about. */

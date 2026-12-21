@@ -1,7 +1,8 @@
 // Confluence page banner (item 15, living decisions): on a decision page (ADR, RFC, design, guide) whose stated
 // risk has come true since it was written. Silent on every other page and on decisions with no matching incident.
 // Also (item 16): on a proposal that brings back an idea the team rejected, what was rejected and why; and (item 17)
-// on a runbook, steps that went wrong before, old service names, and fixes to it.
+// on a runbook, steps that went wrong before, old service names, and fixes to it; and (item 19) on meeting notes,
+// action items that already have tickets.
 // Reads the stored decision health (computed when the page or a matching incident changes), filtered to the viewer.
 
 import React, { useEffect, useState } from 'react';
@@ -13,6 +14,9 @@ import type { DecisionHealth } from '../core/revisit';
 import { headline } from '../core/reproposal';
 import type { Reproposal } from '../core/reproposal';
 import type { RunbookView } from '../core/runbook';
+import type { MeetingCheck } from '../core/meetings';
+
+type Meeting = MeetingCheck & { headline: string };
 
 type Health = DecisionHealth & { hidden: number };
 
@@ -22,19 +26,46 @@ const App = () => {
   const [h, setH] = useState<Health | null>(null);
   const [rp, setRp] = useState<Reproposal | null>(null);
   const [rb, setRb] = useState<RunbookView | null>(null);
+  const [mt, setMt] = useState<Meeting | null>(null);
   useEffect(() => {
-    call<{ health?: Health; reproposal?: Reproposal; runbook?: RunbookView }>('getDecision')
-      .then((r) => { setH(r.health ?? null); setRp(r.reproposal ?? null); setRb(r.runbook ?? null); })
+    call<{ health?: Health; reproposal?: Reproposal; runbook?: RunbookView; meeting?: Meeting }>('getDecision')
+      .then((r) => { setH(r.health ?? null); setRp(r.reproposal ?? null); setRb(r.runbook ?? null); setMt(r.meeting ?? null); })
       .catch(() => setH(null));
   }, []);
   const showHealth = !!h && h.verdict !== 'quiet';
-  if (!showHealth && !rp && !rb) return null;
+  if (!showHealth && !rp && !rb && !mt) return null;
   return (
     <Stack space="space.200">
+      {mt ? <MeetingBanner m={mt} /> : null}
       {rb ? <RunbookBanner r={rb} /> : null}
       {rp ? <ReproposalBanner r={rp} /> : null}
       {showHealth ? <DecisionBanner h={h!} /> : null}
     </Stack>
+  );
+};
+
+/** Item 19: action items on these meeting notes that are already tickets. */
+const MeetingBanner = ({ m }: { m: Meeting }) => {
+  const found = m.tasks.filter((t) => t.ticket && t.verdict !== 'new');
+  return (
+    <SectionMessage appearance="information" title={`Déjà Vu: ${m.headline}`}>
+      <Stack space="space.150">
+        {found.map((t) => (
+          <Stack key={t.task.id} space="space.050">
+            <Text size="small"><Strong>{t.task.owner ? `${t.task.owner}: ` : ''}</Strong>{t.task.text}</Text>
+            <Inline space="space.100" alignBlock="center" shouldWrap>
+              <Text size="small">{t.verdict === 'possible' ? 'Possibly' : t.ticket!.done ? 'Already done in' : 'Already tracked in'}</Text>
+              <Link href={t.ticket!.url} openNewTab>{`${t.ticket!.key} ${t.ticket!.title}`}</Link>
+              <Lozenge appearance={t.ticket!.done ? 'success' : 'inprogress'}>{t.ticket!.status}</Lozenge>
+              {t.ticket!.assignee ? <Text size="small" color="color.text.subtlest">{t.ticket!.assignee}</Text> : null}
+            </Inline>
+          </Stack>
+        ))}
+        <Text size="small" color="color.text.subtlest">{m.judged === 'llm'
+          ? `Matched by Déjà Vu AI against existing Jira work; ticket status and owner are from Jira. ${m.tasks.length - found.length} other action item${m.tasks.length - found.length === 1 ? ' looks' : 's look'} new. Checked ${m.at.slice(0, 16).replace('T', ' ')} UTC.`
+          : `Not checked by AI (${m.note ?? 'unavailable'}): "possibly" means the ticket is the closest match, not that it is the same work. Checked ${m.at.slice(0, 16).replace('T', ' ')} UTC.`}</Text>
+      </Stack>
+    </SectionMessage>
   );
 };
 
