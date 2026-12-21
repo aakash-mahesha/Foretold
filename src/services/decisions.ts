@@ -18,6 +18,7 @@ import { SqlIndex } from '../store/sql';
 import { matchConfig } from '../store/settings';
 import { storeRules } from './change';
 import { analyseReproposal } from './reproposal';
+import { analyseMeeting } from './meetings';
 import { analyseRunbook, refreshRunbooksCitedBy, storeRenames } from './runbook';
 
 const PREFIX = 'decision:';
@@ -29,7 +30,9 @@ const index = new SqlIndex();
 /** Recompute and store one page's decision health. Pages that are not decisions get nothing stored. */
 export async function analyseDecision(pageId: string): Promise<DecisionHealth | undefined> {
   const { cfg, site } = await matchConfig();
-  const m = mapConfluencePage(await confluence.page(pageId), site, cfg);
+  const raw = await confluence.page(pageId);
+  const m = mapConfluencePage(raw, site, cfg);
+  await analyseMeeting(m, raw.body?.storage?.value ?? '').catch((e) => console.warn(`deja-vu: meeting check of ${pageId} failed`, e)); // meeting notes only (item 19)
   await storeRules(m).catch((e) => console.warn(`deja-vu: rules of ${pageId} failed`, e)); // guides, ADRs, runbooks: rules for change checks
   await analyseReproposal(m).catch((e) => console.warn(`deja-vu: re-proposal check of ${pageId} failed`, e)); // proposals only (item 16)
   // Runbook health (item 17): rename facts from any page, the runbook itself, and runbooks a postmortem page cites.
