@@ -45,6 +45,8 @@ export const proposeProblemAction = metered(actions.proposeProblemAction);
 export const checkPlanAction = metered(actions.checkPlanAction);
 export const checkChangeAction = metered(actions.checkChangeAction);
 export const checkDeployAction = metered(actions.checkDeployAction);
+// Jira Automation action (item 22).
+export const automationHistoryAction = metered(actions.automationHistoryAction);
 
 export const onIssueEvent = background('issue event', 'events', triggers.onIssueEvent);
 export const onPageEvent = background('page event', 'events', triggers.onPageEvent);
