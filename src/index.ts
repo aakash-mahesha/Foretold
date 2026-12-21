@@ -9,6 +9,7 @@ import * as triggers from './triggers';
 import { glanceStatus as glance } from './glance';
 import { noteRepeatResolve as note, validateRepeatResolve as validate } from './guards';
 import { weeklyDigest as digest } from './services/insights';
+import * as jql from './services/jql';
 import { backgroundPaused } from './store/pause';
 import { countWork, flushUsage } from './store/usage';
 
@@ -54,6 +55,10 @@ export const dailySweep = triggers.dailySweep;
 export const onLifecycle = triggers.onLifecycle;
 
 export const glanceStatus = metered(glance);
+// JQL functions (item 4): Jira calls them during a search; they answer even when the SQL budget paused background work.
+export const jqlRepeatsOf = metered(jql.jqlRepeatsOf);
+export const jqlOpenPromises = metered(jql.jqlOpenPromises);
+export const jqlDejaVu = metered(jql.jqlDejaVu);
 // Workflow rules must answer even when paused (a validator that fails would block transitions).
 export const validateRepeatResolve = metered(validate);
 export const noteRepeatResolve = metered(note);

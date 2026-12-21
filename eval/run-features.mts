@@ -30,6 +30,7 @@ import { assessChange, candidateIds, isChangeRequest } from '../src/core/changer
 import type { DecisionFacts } from '../src/core/changerisk';
 import { hintFrom, queryFor } from '../src/core/duplicate';
 import { queueClusters } from '../src/core/queue';
+import { fragment, keyArg, openPromiseKeys, repeatsOfKeys } from '../src/core/jql';
 import { fixesOf, harmsFrom, headline as runbookHeadline, namesUsed, renamesIn, shownFixes, staleNames } from '../src/core/runbook';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -437,6 +438,29 @@ const real = queueClusters('OPS', facts, promiseFacts, causeLinks, new Map(), NO
 if (qMixed.length || qSplit.length || VERBOSE) console.log(`queue clusters: stress ${stress.clusters.length} groups, ${stress.alone.length} alone; mixed ${qMixed.join(' ') || '-'}; split causes ${qSplit.map((c) => `${c} (${groupsPer(c)} groups)`).join(', ') || '-'}`);
 console.log(`queue (snapshot, OPS): ${real.openTotal} open; ${real.clusters.map((c) => `[${c.open.map((x) => x.key).join(',')} + ${c.past.length} earlier, promises ${c.promises.map((p) => p.key).join(',') || '-'}]`).join(' ') || 'no groups'}; alone ${real.alone.map((x) => x.key).join(',') || '-'}`);
 
+// ---------- item 4: JQL functions ----------
+// repeatsOf(key) against the planted clusters; openPromises(key) against the ground truth's promises (each promise's
+// incident -> its cluster); the fragment rules as unit checks.
+const jq = { rTp: 0, rFp: 0, rFn: 0, pTp: 0, pFp: 0, pFn: 0, rows: [] as string[] };
+const promiseCluster = new Map<string, string>();
+for (const t of truth.promises) { const k = keyOf(t.id); const c = clusterOf.get(keyOf(t.incident) ?? ''); if (k && c) promiseCluster.set(k, c); }
+for (const i of labelledInc.filter((x) => clusterOf.has(x.key))) {
+  const c = clusterOf.get(i.key)!;
+  const got = repeatsOfKeys(facts, i.key).filter((k) => clusterOf.has(k) || oneOff.has(k));
+  const want = [...clusterOf.entries()].filter(([k, cc]) => cc === c && facts.some((f) => f.key === k)).map(([k]) => k);
+  jq.rTp += got.filter((k) => want.includes(k)).length; jq.rFp += got.filter((k) => !want.includes(k)).length; jq.rFn += want.filter((k) => !got.includes(k)).length;
+  const gotP = openPromiseKeys(promiseFacts, facts, i.key).filter((k) => promiseCluster.has(k));
+  const wantP = promiseFacts.filter((p) => p.status !== 'done' && promiseCluster.get(p.key) === c).map((p) => p.key);
+  jq.pTp += gotP.filter((k) => wantP.includes(k)).length; jq.pFp += gotP.filter((k) => !wantP.includes(k)).length; jq.pFn += wantP.filter((k) => !gotP.includes(k)).length;
+  if (VERBOSE || gotP.some((k) => !wantP.includes(k))) jq.rows.push(`${i.key} (${c}): repeatsOf ${got.length}/${want.length}, openPromises ${gotP.join(',') || '-'} want ${wantP.join(',') || '-'}`);
+}
+const fr = (k: string[], op?: string) => JSON.stringify(fragment(k, op));
+const jqlRulesOk = fr(['OPS-2', 'OPS-1', 'OPS-1']) === '{"jql":"issuekey in (OPS-1, OPS-2)"}' && fr(['OPS-1'], 'not in') === '{"jql":"issuekey not in (OPS-1)"}'
+  && fr([]) === '{"jql":"issuekey IS EMPTY"}' && fr([], 'NOT IN') === '{"jql":"issuekey IS NOT EMPTY"}' && 'error' in fragment(['OPS-1'], '=')
+  && fr(['x); delete', 'OPS-3']) === '{"jql":"issuekey in (OPS-3)"}' && (fragment(Array.from({ length: 1500 }, (_, n) => `OPS-${n + 1}`)) as any).jql.split(',').length === 1000
+  && 'error' in keyArg({ arguments: [] }, 'repeatsOf', true) && 'error' in keyArg({ arguments: ['OPS 1'] }, 'repeatsOf', true) && (keyArg({ arguments: [' ops-23 '] }, 'dejaVu', true) as any).key === 'OPS-23';
+if (jq.rows.length || !jqlRulesOk || VERBOSE) console.log(`JQL functions: repeatsOf tp ${jq.rTp} fp ${jq.rFp} fn ${jq.rFn}; openPromises tp ${jq.pTp} fp ${jq.pFp} fn ${jq.pFn}; rules ${jqlRulesOk ? 'ok' : 'BROKEN'}\n  ${jq.rows.join('\n  ')}`);
+
 const summary: Record<string, number> = {
   insightsYearlyPattern: yearlyOk ? 1 : 0,
   insightsTopProblem: topOk ? 1 : 0,
@@ -469,6 +493,11 @@ const summary: Record<string, number> = {
   duplicateWrongTicket: dup.warnedWrong + dup.tasksWrong,
   duplicateTaskRight: dup.tasksRight,
   duplicateTaskOnNewWork: dup.tasksOnNew,
+  jqlRepeatsPrecision: +(jq.rTp / Math.max(jq.rTp + jq.rFp, 1)).toFixed(3),
+  jqlRepeatsRecall: +(jq.rTp / Math.max(jq.rTp + jq.rFn, 1)).toFixed(3),
+  jqlPromisesPrecision: +(jq.pTp / Math.max(jq.pTp + jq.pFp, 1)).toFixed(3),
+  jqlPromisesRecall: +(jq.pTp / Math.max(jq.pTp + jq.pFn, 1)).toFixed(3),
+  jqlRulesOk: jqlRulesOk ? 1 : 0,
   queueMixedGroups: qMixed.length,
   queueWholeCauses: +(qWhole / Math.max(multi.length, 1)).toFixed(3),
   changeRiskLevelAccuracy: +(cr.right / Math.max(cr.total, 1)).toFixed(3),
