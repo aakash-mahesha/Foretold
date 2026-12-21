@@ -45,15 +45,17 @@ const App = () => {
   const [rp, setRp] = useState<Reproposal | null>(null);
   const [rb, setRb] = useState<RunbookView | null>(null);
   const [mt, setMt] = useState<Meeting | null>(null);
+  const [paused, setPaused] = useState(false);
   useEffect(() => {
-    call<{ health?: Health; reproposal?: Reproposal; runbook?: RunbookView; meeting?: Meeting }>('getDecision')
-      .then((r) => { setH(r.health ?? null); setRp(r.reproposal ?? null); setRb(r.runbook ?? null); setMt(r.meeting ?? null); })
+    call<{ health?: Health; reproposal?: Reproposal; runbook?: RunbookView; meeting?: Meeting; paused?: boolean }>('getDecision')
+      .then((r) => { setH(r.health ?? null); setRp(r.reproposal ?? null); setRb(r.runbook ?? null); setMt(r.meeting ?? null); setPaused(r.paused === true); })
       .catch(() => setH(null));
   }, []);
   const showHealth = !!h && h.verdict !== 'quiet';
   if (!showHealth && !rp && !rb && !mt) return null;
   return (
     <Stack space="space.200">
+      {paused ? <Text size="small" color="color.text.warning">Déjà Vu is paused by an admin: showing saved results; nothing new is analysed until it is resumed.</Text> : null}
       {mt ? <MeetingBanner m={mt} /> : null}
       {rb ? <RunbookBanner r={rb} /> : null}
       {rp ? <ReproposalBanner r={rp} /> : null}

@@ -54,7 +54,7 @@ resolver.define('getRelated', async ({ context }) => {
       if (state === 'unconfigured') return { unconfigured: true };
     }
     const { analysis, visible } = await analysisForViewer(key);
-    return { result: visible, analysedAt: analysis.at };
+    return { result: visible, analysedAt: analysis.at, paused: await adminPaused().catch(() => false) };
   } catch (e: any) {
     console.error('getRelated failed', e);
     return { error: String(e?.message ?? e) };
@@ -142,7 +142,12 @@ resolver.define('createQueueProblem', async ({ payload, context }) => {
 
 /** Create screen (item 3): the duplicate hint for what the person typed. Runs as them; nothing is stored. */
 resolver.define('getDuplicateHint', async ({ payload }) => {
-  try { return { hint: (await duplicateHint(payload ?? {})) ?? null }; }
+  try {
+    const hint = (await duplicateHint(payload ?? {})) ?? null;
+    // Diagnostics without the person's text: only sizes, the issue type and whether a hint was found.
+    console.info(`deja-vu: duplicate check (${String(payload?.summary ?? '').length}-char summary, ${payload?.issueTypeName || 'no type'}): ${hint ? 'hint shown' : 'no hint'}`);
+    return { hint };
+  }
   catch (e: any) { console.warn('getDuplicateHint failed', e); return { hint: null }; }
 });
 
@@ -315,13 +320,14 @@ const pageIdOf = (context: any): string | undefined => context?.extension?.conte
 resolver.define('getDecision', async ({ context }) => {
   const id = pageIdOf(context);
   if (!id) return {};
-  const [health, reproposal, runbook, meeting] = await Promise.all([
+  const [health, reproposal, runbook, meeting, paused] = await Promise.all([
     decisionForViewer(id).catch((e) => { console.warn(`getDecision ${id} failed`, e); return undefined; }),
     reproposalForViewer(id).catch((e) => { console.warn(`re-proposal ${id} failed`, e); return undefined; }),
     runbookForViewer(id).catch((e) => { console.warn(`runbook ${id} failed`, e); return undefined; }),
     meetingForViewer(id).catch((e) => { console.warn(`meeting ${id} failed`, e); return undefined; }),
+    adminPaused().catch(() => false),
   ]);
-  return { health, reproposal, runbook, meeting };
+  return { health, reproposal, runbook, meeting, paused };
 });
 
 /** Macro "history of this problem": the configured incident, else the incident the page is about. */
