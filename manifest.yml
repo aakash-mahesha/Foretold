@@ -164,6 +164,16 @@ modules:
       render: native
       title: Déjà Vu
 
+  # The same admin page in Confluence (Confluence settings -> Apps). Atlassian keeps the Jira and Confluence installs'
+  # storage apart, so the Confluence banners have their own index, settings, pause switch and budget, managed here.
+  confluence:globalSettings:
+    - key: deja-vu-confluence-admin
+      resource: admin
+      resolver:
+        function: resolver
+      render: native
+      title: Déjà Vu
+
   rovo:agent:
     - key: deja-vu-agent
       name: Déjà Vu
@@ -480,7 +490,9 @@ modules:
 
   # Lean freshness: product events re-index one item. Unchanged items cost one small read (fingerprint),
   # out-of-scope projects/spaces cost nothing (checked before any SQL), and the app's own writes
-  # (badge property, comments, links) never re-trigger it (ignoreSelf). No scheduled sweep, no crawl on install.
+  # (badge property, comments, links) never re-trigger it (ignoreSelf). No crawl on install.
+  # Each install gets only its own product's events (Jira issue events reach the Jira install, page events the
+  # Confluence install), so the hourly refresh below carries the other product's changes into each copy.
   trigger:
     - key: issue-events
       function: issue-event-fn
@@ -502,9 +514,14 @@ modules:
     - key: weekly-digest
       function: weekly-digest-fn
       interval: week
+    # Hourly, in both installs: re-index items changed in the last two days (one small read each when unchanged);
+    # the badge and banner passes follow only when something changed. Skipped while paused or over the SQL budget.
+    - key: hourly-refresh
+      function: hourly-refresh-fn
+      interval: hour
 
-  # Runs only when an admin asks for it ("Index everything", saving settings, the badge switch).
-  # No product-event triggers and no scheduled sweep: those were the costly background SQL writes.
+  # Crawls and passes: started by an admin ("Index everything", saving settings, the badge switch) or by the
+  # hourly refresh (recent changes only).
   consumer:
     - key: index-consumer
       queue: deja-vu-index
@@ -551,6 +568,8 @@ modules:
       handler: index.escalateAction
     - key: weekly-digest-fn
       handler: index.weeklyDigest
+    - key: hourly-refresh-fn
+      handler: index.hourlyRefresh
     - key: jql-repeats-of-fn
       handler: index.jqlRepeatsOf
     - key: jql-open-promises-fn
