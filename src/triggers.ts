@@ -12,6 +12,7 @@ import { analyseDecision, isDecisionJob, refreshDecisionsFor, runDecisionJob } f
 import { prefillReview } from './services/problems';
 import { countReport, syncKnownIssue } from './services/known';
 import { syncGuard } from './services/guard';
+import { notifyExperts } from './services/notify';
 import { indexIssue, indexPage, runCrawl, startCrawl } from './ingest/indexer';
 import type { CrawlJob } from './ingest/indexer';
 import { crawlIsLive, getSettings, getStatus } from './store/settings';
@@ -54,6 +55,8 @@ export async function onIssueEvent(event: any): Promise<void> {
     // Portal deflection: keep the published known issue current, and count a new incident that repeats one.
     if (stored) await syncKnownIssue(stored.doc).catch((e) => console.warn(`deja-vu: known issue ${key} sync failed`, e));
     if (analysis && String(event?.eventType ?? '').includes('created')) await countReport(analysis.result).catch(() => undefined);
+    // Expert pings (only when an admin set triageNotify to "notify"; the default only suggests experts in the panel).
+    if (analysis) await notifyExperts(String(key), analysis, String(event?.eventType ?? '').includes('created')).catch((e) => console.warn(`deja-vu: expert ping on ${key} failed`, e));
     // Workflow condition data: promises of this problem, and this item itself if it is a promise.
     const promises = [...(stored?.doc.kind === 'action' ? [key] : []), ...(analysis?.result.debt.filter((d) => d.promised !== false).map((d) => d.key) ?? [])];
     for (const p of [...new Set(promises)].slice(0, 5)) await syncGuard(p).catch((e) => console.warn(`deja-vu: guard ${p} failed`, e));
