@@ -1,13 +1,90 @@
 {
   "note": "Seeded demo data. Answer key for the features built on top of matching (roadmap phases 3 and later), by seed id. Kept apart from the corpus so the corpus never states its own answers.",
   "decisions": {
-    "adr-003": { "verdict": "revisit", "conditionMet": true, "clusters": ["C1"], "never": ["C8"] },
-    "adr-004": { "verdict": "revisit", "conditionMet": true, "clusters": ["C2"], "never": [] },
-    "adr-005": { "verdict": "revisit", "conditionMet": false, "clusters": ["C4"], "never": ["C8"] },
-    "adr-001": { "verdict": "not-revisit", "clusters": [], "never": ["C8"] },
-    "adr-002": { "verdict": "not-revisit", "clusters": [], "never": [] },
-    "doc-architecture": { "verdict": "not-revisit", "clusters": [], "never": [] },
-    "doc-service-catalog": { "verdict": "not-revisit", "clusters": [], "never": [] },
-    "rfc-carts-redis-only": { "verdict": "quiet", "clusters": [], "never": [] }
-  }
+    "adr-003": {
+      "verdict": "revisit",
+      "conditionMet": true,
+      "clusters": [
+        "C1"
+      ],
+      "never": [
+        "C8"
+      ]
+    },
+    "adr-004": {
+      "verdict": "revisit",
+      "conditionMet": true,
+      "clusters": [
+        "C2"
+      ],
+      "never": []
+    },
+    "adr-005": {
+      "verdict": "revisit",
+      "conditionMet": false,
+      "clusters": [
+        "C4"
+      ],
+      "never": [
+        "C8"
+      ]
+    },
+    "adr-001": {
+      "verdict": "not-revisit",
+      "clusters": [],
+      "never": [
+        "C8"
+      ]
+    },
+    "adr-002": {
+      "verdict": "not-revisit",
+      "clusters": [],
+      "never": []
+    },
+    "doc-architecture": {
+      "verdict": "not-revisit",
+      "clusters": [],
+      "never": []
+    },
+    "doc-service-catalog": {
+      "verdict": "not-revisit",
+      "clusters": [],
+      "never": []
+    },
+    "rfc-carts-redis-only": {
+      "verdict": "quiet",
+      "clusters": [],
+      "never": []
+    }
+  },
+  "changes": [
+    {
+      "name": "plain CREATE INDEX on orders",
+      "diff": "--- a/migrations/20261220_orders_idx.sql\n+++ b/migrations/20261220_orders_idx.sql\n@@ -0,0 +1,2 @@\n+-- order history page\n+CREATE INDEX orders_customer_created_idx ON orders (customer_id, created_at DESC);",
+      "verdict": "warn",
+      "brokenBefore": [
+        "c6-inc-1"
+      ]
+    },
+    {
+      "name": "column type change on order_items",
+      "diff": "+ALTER TABLE order_items ALTER COLUMN price_cents TYPE bigint;",
+      "verdict": "warn",
+      "brokenBefore": [
+        "c6-inc-2"
+      ]
+    },
+    {
+      "name": "safe concurrent index with lock timeout",
+      "diff": "+SET lock_timeout = '5s';\n+CREATE INDEX CONCURRENTLY orders_customer_created_idx ON orders (customer_id, created_at DESC);",
+      "verdict": "ok",
+      "brokenBefore": []
+    },
+    {
+      "name": "unrelated frontend helper",
+      "diff": "+export function formatPrice(cents: number) { return (cents / 100).toFixed(2); }",
+      "verdict": "ok",
+      "brokenBefore": []
+    }
+  ]
 }

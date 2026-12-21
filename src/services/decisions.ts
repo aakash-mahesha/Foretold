@@ -16,6 +16,7 @@ import type { DecisionHealth, IncidentText } from '../core/revisit';
 import { confluence, jira } from '../ingest/clients';
 import { SqlIndex } from '../store/sql';
 import { matchConfig } from '../store/settings';
+import { storeRules } from './change';
 
 const PREFIX = 'decision:';
 const KEY = (pageId: string) => `${PREFIX}${pageId}`;
@@ -27,6 +28,7 @@ const index = new SqlIndex();
 export async function analyseDecision(pageId: string): Promise<DecisionHealth | undefined> {
   const { cfg, site } = await matchConfig();
   const m = mapConfluencePage(await confluence.page(pageId), site, cfg);
+  await storeRules(m).catch((e) => console.warn(`deja-vu: rules of ${pageId} failed`, e)); // guides, ADRs, runbooks: rules for change checks
   if (!isDecision(m.doc)) { await kvs.delete(KEY(pageId)).catch(() => undefined); return undefined; }
   const res = await matchRisk(m, index);
   const cited = await citingIncidents(m.doc.id, m.doc.occurredAt, index);
@@ -89,7 +91,7 @@ export async function queueDecisions(): Promise<void> {
 
 export async function runDecisionJob(job: DecisionJob): Promise<void> {
   const started = Date.now();
-  const ids = job.ids ?? (await index.idsOfKind('design', 'conf:')).map((id) => id.replace(/^conf:/, ''));
+  const ids = job.ids ?? [...await index.idsOfKind('design', 'conf:'), ...await index.idsOfKind('runbook', 'conf:')].map((id) => id.replace(/^conf:/, ''));
   for (let i = 0; i < ids.length; i++) {
     if (Date.now() - started > 600_000) { await new Queue({ key: QUEUE_KEY }).push({ body: { type: 'decisions', ids: ids.slice(i) } as any }); return; }
     await analyseDecision(ids[i]).catch((e) => console.warn(`deja-vu: decision ${ids[i]} failed`, e));

@@ -19,6 +19,8 @@ import { DEFAULT_PROBLEM_THRESHOLD, proposeProblem } from '../src/core/problem';
 import { planReport } from '../src/core/plan';
 import type { DecisionVerdict } from '../src/core/plan';
 import type { Hit } from '../src/core/match';
+import { addedLines, checkChange, extractRules } from '../src/core/change';
+import { emptyContent } from '../src/core/content';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VERBOSE = process.argv.includes('--verbose');
@@ -162,7 +164,28 @@ for (const q of truth.queries.filter((x: any) => ['epic', 'story', 'task'].inclu
   if (extra.length || missed.length || VERBOSE) planRows.push(`${q.ref} [${item.risk}] got ${[...got].join(',') || '-'}${missed.length ? ` miss:${missed.join(',')}` : ''}${extra.length ? ` extra:${extra.join(',')}` : ''}`);
 }
 
+// ---------- items 25/26: change checks ----------
+const rules = [...byId.values()].filter((m) => m.doc.source === 'confluence').flatMap((m) => extractRules(m));
+const incidentTexts = [...byId.values()].filter((m) => m.doc.kind === 'incident').map((m) => ({ key: m.doc.key, title: m.doc.title, url: m.doc.url, date: m.doc.occurredAt.slice(0, 10), text: m.content.text }));
+const chg = { right: 0, total: 0, provenRight: 0, provenTotal: 0 };
+const chgRows: string[] = [];
+for (const c of labels.changes) {
+  const lines = addedLines(c.diff);
+  const content = emptyContent(); content.text = lines.join('\n'); content.codeBlocks = [lines.join('\n')];
+  const doc: Mapped['doc'] = { id: 'text:change', source: 'jira', key: 'change', title: 'change', url: '', kind: 'incident', status: 'open', container: '', labels: [], services: [], resources: [], occurredAt: NOW, createdAt: NOW, links: [], mentions: [] };
+  const res = await findRelated({ doc, f: extractFeatures(doc, content) }, index, { asOf: NOW, now: NOW, treatAsIncident: true });
+  const r = checkChange(c.diff, rules, res, incidentTexts);
+  chg.total++; if (r.verdict === c.verdict) chg.right++;
+  const want = (c.brokenBefore as string[]).map(keyOf).filter(Boolean) as string[];
+  const got = new Set(r.violations.flatMap((v) => v.incidents.map((i) => i.key)));
+  for (const k of want) { chg.provenTotal++; if (got.has(k)) chg.provenRight++; }
+  if (r.verdict !== c.verdict || want.some((k) => !got.has(k)) || VERBOSE) chgRows.push(`${c.name}: ${r.verdict} (want ${c.verdict}); proven by ${[...got].join(',') || '-'} (want ${want.join(',') || '-'})`);
+}
+
 const summary: Record<string, number> = {
+  changeVerdictAccuracy: +(chg.right / Math.max(chg.total, 1)).toFixed(3),
+  changeProofRecall: +(chg.provenRight / Math.max(chg.provenTotal, 1)).toFixed(3),
+  changeRules: rules.length,
   planFlagPrecision: +(plan.tp / Math.max(plan.tp + plan.fp, 1)).toFixed(3),
   planFlagRecall: +(plan.tp / Math.max(plan.tp + plan.fn, 1)).toFixed(3),
   planItemsFlagged: +(plan.flagged / Math.max(plan.total, 1)).toFixed(3),
@@ -176,6 +199,7 @@ const summary: Record<string, number> = {
   decisionForbiddenIncidents: dec.forbidden,
 };
 
+if (chgRows.length) { console.log('change checks'); for (const r of chgRows) console.log(`  ${r}`); }
 if (planRows.length) { console.log('planning items: flags vs labels'); for (const r of planRows) console.log(`  ${r}`); }
 if (probRows.length) { console.log('problems: misses and extras'); for (const r of probRows) console.log(`  ${r}`); }
 if (decRows.length) { console.log('decisions: problems'); for (const r of decRows) console.log(`  ${r}`); }
