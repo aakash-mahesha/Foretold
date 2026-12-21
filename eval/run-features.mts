@@ -21,6 +21,7 @@ import type { DecisionVerdict } from '../src/core/plan';
 import type { Hit } from '../src/core/match';
 import { addedLines, checkChange, extractRules } from '../src/core/change';
 import { emptyContent } from '../src/core/content';
+import { aggregate, problemsOf } from '../src/core/insights';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VERBOSE = process.argv.includes('--verbose');
@@ -164,6 +165,22 @@ for (const q of truth.queries.filter((x: any) => ['epic', 'story', 'task'].inclu
   if (extra.length || missed.length || VERBOSE) planRows.push(`${q.ref} [${item.risk}] got ${[...got].join(',') || '-'}${missed.length ? ` miss:${missed.join(',')}` : ''}${extra.length ? ` extra:${extra.join(',')}` : ''}`);
 }
 
+// ---------- item 29 / insights: recurring problems and the yearly pattern ----------
+const edges: [string, string][] = [];
+for (const [earlier, later] of laterRepeats) for (const h of later) edges.push([h.key, earlier]);
+const incs = index.all().filter((x) => x.doc.kind === 'incident');
+const groups = problemsOf(incs.map((x) => ({ key: x.doc.key, date: x.doc.occurredAt })), edges);
+const facts = incs.map(({ doc }) => ({ key: doc.key, title: doc.title, url: doc.url, date: doc.occurredAt, resolvedAt: doc.resolvedAt, status: doc.status, services: doc.services, problem: groups.get(doc.key) ?? doc.key, repeat: false }));
+for (const i of facts) i.repeat = facts.some((o) => o.problem === i.problem && o.date < i.date);
+const ins = aggregate({ at: NOW, incidents: facts, promises: [], decisions: [] }, NOW);
+const yearlyOk = ins.lastYear.yearly.some((y) => clusterOf.get(y.problem) === 'C9') && ins.lastYear.yearly.every((y) => clusterOf.get(y.problem) === 'C9');
+const topOk = clusterOf.get(ins.problems[0]?.id ?? '') === 'C1';
+// Recurring problems should not mix planted clusters.
+// Only labelled incidents count (planted clusters and one-offs); items added on the live site later (tests) are unlabelled.
+const oneOff = new Set<string>(truth.oneOffIncidents.map((x: any) => x.ref));
+const mixed = ins.problems.filter((p) => new Set(p.keys.filter((k) => clusterOf.has(k) || oneOff.has(k)).map((k) => clusterOf.get(k) ?? `one-off:${k}`)).size > 1).map((p) => p.keys.join('+'));
+if (!yearlyOk || !topOk || mixed.length || VERBOSE) console.log(`insights: yearly ${ins.lastYear.yearly.map((y) => y.problem).join(',') || '-'} top ${ins.problems[0]?.id} mixed ${mixed.join(' ') || '-'}`);
+
 // ---------- items 25/26: change checks ----------
 const rules = [...byId.values()].filter((m) => m.doc.source === 'confluence').flatMap((m) => extractRules(m));
 const incidentTexts = [...byId.values()].filter((m) => m.doc.kind === 'incident').map((m) => ({ key: m.doc.key, title: m.doc.title, url: m.doc.url, date: m.doc.occurredAt.slice(0, 10), text: m.content.text }));
@@ -183,6 +200,9 @@ for (const c of labels.changes) {
 }
 
 const summary: Record<string, number> = {
+  insightsYearlyPattern: yearlyOk ? 1 : 0,
+  insightsTopProblem: topOk ? 1 : 0,
+  insightsMixedProblems: mixed.length,
   changeVerdictAccuracy: +(chg.right / Math.max(chg.total, 1)).toFixed(3),
   changeProofRecall: +(chg.provenRight / Math.max(chg.provenTotal, 1)).toFixed(3),
   changeRules: rules.length,

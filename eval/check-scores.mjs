@@ -31,10 +31,13 @@ const FEATURE_MIN = {
   planFlagRecall: 0.7,
   changeVerdictAccuracy: 1, // seeded diffs: warn on the two that broke migration rules before, ok on safe/unrelated ones
   changeProofRecall: 1, // the incident where the broken rule caused an outage is cited
+  insightsYearlyPattern: 1, // "comes back yearly" finds exactly the certificate expiry
+  insightsTopProblem: 1, // the biggest repeat is the checkout pool exhaustion
 };
 const FEATURE_MAX = {
   decisionForbiddenIncidents: 0, // look-alike incidents (e.g. the PayRail outage) on a decision banner
   problemFalseProposals: 0, // Problems proposed for one-offs or before the 3rd occurrence
+  insightsMixedProblems: 0, // recurring problems that merge two different planted causes
 };
 
 const file = path.join(import.meta.dirname, 'results.json');
