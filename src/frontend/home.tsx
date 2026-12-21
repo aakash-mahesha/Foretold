@@ -1,13 +1,12 @@
-// Jira global page "Déjà Vu" (Jira allows one global page per app): Insights for every role, and the triage board.
+// Jira global page "Déjà Vu" (Jira shows the title from the manifest, so the page has no heading of its own) (Jira allows one global page per app): Insights for every role, and the triage board.
 
 import React from 'react';
-import ForgeReconciler, { Heading, Stack, Tab, TabList, TabPanel, Tabs } from '@forge/react';
+import ForgeReconciler, { Stack, Tab, TabList, TabPanel, Tabs } from '@forge/react';
 import { InsightsView } from './insights';
 import { TriageBoard } from './board';
 
 const App = () => (
   <Stack space="space.200">
-    <Heading size="large">Déjà Vu</Heading>
     <Tabs id="deja-vu-home">
       <TabList>
         <Tab>Insights</Tab>
