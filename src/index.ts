@@ -5,3 +5,4 @@ export { findRelatedAction, getEvidenceAction, followupDebtAction, linkRelatedAc
 export { onIssueEvent, onPageEvent, indexWorker, dailySweep, onLifecycle } from './triggers';
 export { glanceStatus } from './glance';
 export { validateRepeatResolve, noteRepeatResolve } from './guards';
+export { weeklyDigest } from './services/insights';

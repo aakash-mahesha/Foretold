@@ -257,6 +257,13 @@ export const badgeStore = {
     return r.rows.map((x) => x.issue_id);
   },
 
+  /** Every "issue repeats ref" edge (insights: grouping incidents into recurring problems). */
+  async repeatEdges(): Promise<[string, string][]> {
+    await ensureSchema();
+    const r = await sql.prepare<{ issue_id: string; ref_id: string }>("SELECT issue_id, ref_id FROM badge_ref WHERE role = 'repeat' LIMIT 5000").execute();
+    return r.rows.map((x) => [x.issue_id.replace(/^jira:/, ''), x.ref_id.replace(/^jira:/, '')]);
+  },
+
   /** Later occurrences: incidents whose badge counts one of these as an earlier repeat (ref id -> issue ids). */
   async repeatsOf(ids: string[]): Promise<Map<string, string[]>> {
     await ensureSchema();

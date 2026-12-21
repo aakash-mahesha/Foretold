@@ -30,7 +30,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Déjà Vu triage
+      title: Déjà Vu
 
   # Living decisions (item 15): a banner on decision pages whose stated risk came true since they were written.
   confluence:pageBanner:
@@ -355,6 +355,12 @@ modules:
         - avi:confluence:updated:page
       # (ignoreSelf exists only for Jira events; the app never writes Confluence pages, so nothing loops.)
 
+  # Weekly: rebuild the insights facts and the "this time last year" digest (reads the index; no matching).
+  scheduledTrigger:
+    - key: weekly-digest
+      function: weekly-digest-fn
+      interval: week
+
   # Runs only when an admin asks for it ("Index everything", saving settings, the badge switch).
   # No product-event triggers and no scheduled sweep: those were the costly background SQL writes.
   consumer:
@@ -399,6 +405,8 @@ modules:
       handler: index.respondToTriageAction
     - key: escalate-fn
       handler: index.escalateAction
+    - key: weekly-digest-fn
+      handler: index.weeklyDigest
     - key: guard-validate-fn
       handler: index.validateRepeatResolve
     - key: guard-note-fn
@@ -421,7 +429,7 @@ resources:
   - key: glance
     path: src/frontend/glance.tsx
   - key: board
-    path: src/frontend/board.tsx
+    path: src/frontend/home.tsx
   - key: banner
     path: src/frontend/banner.tsx
   - key: history
