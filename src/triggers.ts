@@ -8,6 +8,10 @@ import { kvs } from '@forge/kvs';
 import { SqlIndex, badgeStore, ensureSchema } from './store/sql';
 import { affectedBadges, clearBadge, computeBadge, isBadgeJob, queueBadges, runBadgeJob } from './services/badge';
 import { analyse } from './services/triage';
+import { analyseDecision, isDecisionJob, refreshDecisionsFor, runDecisionJob } from './services/decisions';
+import { prefillReview } from './services/problems';
+import { countReport, syncKnownIssue } from './services/known';
+import { syncGuard } from './services/guard';
 import { indexIssue, indexPage, runCrawl, startCrawl } from './ingest/indexer';
 import type { CrawlJob } from './ingest/indexer';
 import { crawlIsLive, getSettings, getStatus } from './store/settings';
@@ -43,8 +47,20 @@ export async function onIssueEvent(event: any): Promise<void> {
     await computeBadge(id).catch((e) => console.error(`deja-vu: badge ${key} failed`, e));
     const [stored] = await new SqlIndex().load([id]);
     if (stored) await queueBadges({ ids: (await affectedBadges(stored)).filter((x) => x !== id) });
+    // A new post-incident review starts from the history of the incident it reviews (once; admin can turn it off).
+    if (stored?.doc.kind === 'postmortem') { await prefillReview(stored.doc).catch((e) => console.error(`deja-vu: review pre-fill ${key} failed`, e)); return; }
     // The stored analysis the panel shows (match + triage brief). Made here, on create or change, never on a view.
-    await analyse(String(key), { brief: true }).catch((e) => console.error(`deja-vu: analysis of ${key} failed`, e));
+    const analysis = await analyse(String(key), { brief: true }).catch((e) => { console.error(`deja-vu: analysis of ${key} failed`, e); return undefined; });
+    // Portal deflection: keep the published known issue current, and count a new incident that repeats one.
+    if (stored) await syncKnownIssue(stored.doc).catch((e) => console.warn(`deja-vu: known issue ${key} sync failed`, e));
+    if (analysis && String(event?.eventType ?? '').includes('created')) await countReport(analysis.result).catch(() => undefined);
+    // Workflow condition data: promises of this problem, and this item itself if it is a promise.
+    const promises = [...(stored?.doc.kind === 'action' ? [key] : []), ...(analysis?.result.debt.filter((d) => d.promised !== false).map((d) => d.key) ?? [])];
+    for (const p of [...new Set(promises)].slice(0, 5)) await syncGuard(p).catch((e) => console.warn(`deja-vu: guard ${p} failed`, e));
+    // A new or changed incident can change what a decision page's banner says: re-check the decisions it matched.
+    if (analysis?.result.query.kind === 'incident') {
+      await refreshDecisionsFor(analysis.result.background.filter((h) => h.kind === 'design' && h.id.startsWith('conf:')).map((h) => h.key));
+    }
   } catch (e) { console.error(`deja-vu: issue ${key} event failed`, e); }
 }
 
@@ -52,14 +68,19 @@ export async function onIssueEvent(event: any): Promise<void> {
 export async function onPageEvent(event: any): Promise<void> {
   const id: string | undefined = event?.content?.id;
   if (!id) return;
-  try { const outcome = await indexPage(String(id), event?.content?.space?.key); if (outcome === 'written') console.info(`deja-vu: indexed page ${id}`); }
-  catch (e) { console.error(`index page ${id} failed`, e); }
+  try {
+    const outcome = await indexPage(String(id), event?.content?.space?.key);
+    if (outcome !== 'written') return;
+    console.info(`deja-vu: indexed page ${id}`);
+    await analyseDecision(String(id)); // stores the banner's decision health when the page is a decision
+  } catch (e) { console.error(`index page ${id} failed`, e); }
 }
 
 /** Queue consumer: one crawl step or one badge pass (both resume themselves when they run out of time). */
 export async function indexWorker(event: any): Promise<void> {
   const job = event?.body ?? event;
   if (isBadgeJob(job)) return runBadgeJob(job);
+  if (isDecisionJob(job)) return runDecisionJob(job);
   await runCrawl(job as CrawlJob);
 }
 

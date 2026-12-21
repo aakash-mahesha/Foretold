@@ -30,7 +30,68 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Déjà Vu triage
+      title: Déjà Vu
+
+  # Living decisions (item 15): a banner on decision pages whose stated risk came true since they were written.
+  confluence:pageBanner:
+    - key: deja-vu-decision-banner
+      resource: banner
+      resolver:
+        function: resolver
+      render: native
+
+  # History of this problem (item 18): a live section for postmortem templates.
+  macro:
+    - key: deja-vu-history
+      resource: history
+      resolver:
+        function: resolver
+      render: native
+      title: "Déjà Vu: history of this problem"
+      description: Earlier occurrences, how each was fixed and how soon it came back, open promises and the decisions involved. Live.
+      config: true
+
+  # Portal deflection (item 8): known issues an agent published, on the customer portal's request form.
+  jiraServiceManagement:portalRequestCreatePropertyPanel:
+    - key: deja-vu-known-issues
+      resource: portal
+      resolver:
+        function: resolver
+      render: native
+      title: Known issues
+
+  # Sprint and backlog memory (item 5): "before you start" from a sprint's or the backlog's menu.
+  jira:sprintAction:
+    - key: deja-vu-sprint-check
+      resource: plan
+      resolver:
+        function: resolver
+      render: native
+      title: "Déjà Vu: before you start"
+  jira:backlogAction:
+    - key: deja-vu-backlog-check
+      resource: plan
+      resolver:
+        function: resolver
+      render: native
+      title: "Déjà Vu: before you start"
+
+  # Workflow guardrails (item 6). An admin adds them to a workflow in the workflow editor.
+  jira:workflowValidator:
+    - key: deja-vu-repeat-needs-followup
+      name: "Déjà Vu: a repeat needs a follow-up"
+      description: Resolving an incident that is a repeat of an earlier one requires a linked follow-up (action item, Problem or fix ticket).
+      function: guard-validate-fn
+  jira:workflowCondition:
+    - key: deja-vu-promise-still-needed
+      name: "Déjà Vu: promise still needed"
+      description: Hides this transition (for example "Won't do") on a postmortem action item whose problem came back while it was open.
+      expression: "issue.properties['deja-vu-guard'] == null || issue.properties['deja-vu-guard'].repeating != true"
+  jira:workflowPostFunction:
+    - key: deja-vu-resolve-note
+      name: "Déjà Vu: follow-up note on resolve"
+      description: When a repeat incident is resolved, comments the promises still open and the drafted follow-up ticket.
+      function: guard-note-fn
 
   jira:adminPage:
     - key: deja-vu-admin
@@ -49,6 +110,8 @@ modules:
         - Has this happened before, and why does it keep coming back?
         - What should we do about this now?
         - What's in triage today?
+        - Which decisions need revisiting?
+        - What is risky in our backlog?
       actions:
         - get-evidence
         - find-related
@@ -57,6 +120,25 @@ modules:
         - escalate-action-item
         - respond-to-triage
         - get-triage
+        - get-decisions
+        - propose-problem
+        - check-plan
+        - check-change
+        - check-deploy
+
+  # Item 21: "check history" as a skill other Rovo agents (Rovo Service, Studio agents) can use.
+  rovo:skill:
+    - key: deja-vu-check-history
+      source:
+        dir: src/skills/check-history
+      dependencies:
+        tools:
+          - get-evidence
+          - get-followup-debt
+          - get-decisions
+          - check-change
+          - check-deploy
+          - check-plan
 
   rovo:mcp:
     - key: deja-vu-mcp
@@ -65,6 +147,9 @@ modules:
         - get-evidence
         - find-related
         - get-followup-debt
+        - get-decisions
+        - check-change
+        - check-deploy
 
   action:
     - key: get-evidence
@@ -152,6 +237,71 @@ modules:
           type: string
           required: false
           description: An issue key such as OPS-53 to get that case. Leave empty for all open cases.
+    - key: get-decisions
+      name: Get decision health
+      function: get-decisions-fn
+      actionVerb: GET
+      description: Living decisions. For a decision page - incidents since it was written that match its stated risk and revisit conditions met. Without a page - all decisions to revisit.
+      inputs:
+        pageId:
+          title: Confluence page id
+          type: string
+          required: false
+          description: Numeric id of a decision page (ADR, RFC, design). Leave empty for the page being viewed, or for all decisions.
+    - key: check-change
+      name: Check a code change
+      function: check-change-fn
+      actionVerb: GET
+      description: Before a merge - does a diff break a rule the team wrote after an outage (guides, ADRs, runbooks), or resemble a past incident? Cites the incidents.
+      inputs:
+        diff:
+          title: Diff or code
+          type: string
+          required: true
+          description: A unified diff or the code or SQL to check, for example a migration.
+    - key: check-deploy
+      name: Check a deployment window
+      function: check-deploy-fn
+      actionVerb: GET
+      description: Before a deploy - is now a risky time for a service? Open or recent incidents, repeated failures, sale or freeze work in progress.
+      inputs:
+        service:
+          title: Service
+          type: string
+          required: true
+          description: Service name or alias, such as checkout-api.
+    - key: check-plan
+      name: Check planned work
+      function: check-plan-fn
+      actionVerb: GET
+      description: Before a sprint - which planned items touch areas that broke before, build on decisions to revisit, resemble rejected ideas, or have open promises.
+      inputs:
+        issueKeys:
+          title: Issue keys
+          type: string
+          required: false
+          description: Comma-separated keys of the planned items. Leave empty for the open backlog.
+        sprintId:
+          title: Sprint id
+          type: string
+          required: false
+          description: Numeric id of a sprint. Leave empty for the backlog.
+    - key: propose-problem
+      name: Propose a Problem record
+      function: propose-problem-fn
+      actionVerb: CREATE
+      description: JSM problem management for a recurring incident - propose a Problem with the incidents linked, or name the existing one. Two-step - without confirmed=true it only returns a preview.
+      inputs:
+        issueKey:
+          title: Incident key
+          type: string
+          required: false
+          description: The recurring incident, such as OPS-53. Leave empty to use the issue being viewed.
+        confirmed:
+          title: Confirmed by the user
+          type: boolean
+          required: false
+          description: Set to true only after the user explicitly agreed to create the Problem.
     - key: respond-to-triage
       name: Answer a triage case
       function: respond-to-triage-fn
@@ -219,6 +369,12 @@ modules:
         - avi:confluence:updated:page
       # (ignoreSelf exists only for Jira events; the app never writes Confluence pages, so nothing loops.)
 
+  # Weekly: rebuild the insights facts and the "this time last year" digest (reads the index; no matching).
+  scheduledTrigger:
+    - key: weekly-digest
+      function: weekly-digest-fn
+      interval: week
+
   # Runs only when an admin asks for it ("Index everything", saving settings, the badge switch).
   # No product-event triggers and no scheduled sweep: those were the costly background SQL writes.
   consumer:
@@ -249,10 +405,26 @@ modules:
       handler: index.linkRelatedAction
     - key: get-triage-fn
       handler: index.getTriageAction
+    - key: get-decisions-fn
+      handler: index.getDecisionsAction
+    - key: check-change-fn
+      handler: index.checkChangeAction
+    - key: check-deploy-fn
+      handler: index.checkDeployAction
+    - key: check-plan-fn
+      handler: index.checkPlanAction
+    - key: propose-problem-fn
+      handler: index.proposeProblemAction
     - key: respond-to-triage-fn
       handler: index.respondToTriageAction
     - key: escalate-fn
       handler: index.escalateAction
+    - key: weekly-digest-fn
+      handler: index.weeklyDigest
+    - key: guard-validate-fn
+      handler: index.validateRepeatResolve
+    - key: guard-note-fn
+      handler: index.noteRepeatResolve
     - key: glance-status-fn
       handler: index.glanceStatus
     - key: index-worker-fn
@@ -271,7 +443,15 @@ resources:
   - key: glance
     path: src/frontend/glance.tsx
   - key: board
-    path: src/frontend/board.tsx
+    path: src/frontend/home.tsx
+  - key: banner
+    path: src/frontend/banner.tsx
+  - key: history
+    path: src/frontend/history.tsx
+  - key: portal
+    path: src/frontend/portal.tsx
+  - key: plan
+    path: src/frontend/plan.tsx
   - key: agent-prompt
     path: src/agent
 

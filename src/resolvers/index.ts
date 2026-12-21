@@ -11,6 +11,13 @@ import type { Settings } from '../store/settings';
 import { SqlIndex, recentAudit } from '../store/sql';
 import { ensureIndexed, startCrawl } from '../ingest/indexer';
 import demoSettings from '../../seed/settings.json';
+import { decisionForViewer } from '../services/decisions';
+import { problemHistory } from '../services/history';
+import { createProblem, linkToProblem, proposalForViewer } from '../services/problems';
+import { forPortal, isPublished, listKnownIssues, setPublished } from '../services/known';
+import { planForViewer } from '../services/plan';
+import { insightsForViewer } from '../services/insights';
+import { allRules } from '../services/change';
 
 const resolver = new Resolver();
 const index = new SqlIndex();
@@ -90,6 +97,79 @@ resolver.define('respondToTriage', async ({ payload, context }) => {
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
 });
 
+/** Problem card: propose a Problem record (or show the one that covers this problem). Read only. */
+resolver.define('getProblem', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return {};
+  try { return { proposal: await proposalForViewer(key) }; }
+  catch (e: any) { console.warn('getProblem failed', e); return {}; }
+});
+
+/** Problem card button (after the confirm dialog): create the Problem as the viewer and link the incidents. */
+resolver.define('createProblem', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return await createProblem(key, accountOf(context)); }
+  catch (e: any) { console.error('createProblem failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+resolver.define('linkToProblem', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return await linkToProblem(key, accountOf(context)); }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+// ---------- insights page ----------
+
+resolver.define('getInsights', async ({ payload }) => {
+  try {
+    const [insights, rules] = await Promise.all([insightsForViewer(payload?.refresh === true), allRules().catch(() => [])]);
+    return { insights: { ...insights, rules } };
+  } catch (e: any) { console.error('getInsights failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+// ---------- sprint / backlog memory ----------
+
+/** "Before you start": the sprint in context (sprint action), else the open backlog of the board's project. */
+resolver.define('getPlan', async ({ payload, context }) => {
+  const ext: any = (context as any)?.extension ?? {};
+  const sprintId = payload?.sprintId ?? ext.sprint?.id ?? ext.sprintId;
+  const project = payload?.project ?? ext.project?.key;
+  try { return { report: await planForViewer({ sprintId, project }) }; }
+  catch (e: any) { console.error('getPlan failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+// ---------- portal deflection ----------
+
+/** Portal request form: published known issues only (an agent chose to show each one), no internal keys. */
+resolver.define('getKnownIssues', async ({ context }) => {
+  try {
+    const ext: any = (context as any)?.extension ?? {};
+    const project = (ext.project?.key ?? ext.portal?.projectKey ?? ext.serviceDesk?.projectKey) as string | undefined;
+    const all = await listKnownIssues(project);
+    // Without the portal's project, show known issues only when they all belong to one project: never another desk's.
+    if (!project && new Set(all.map((k) => k.project)).size > 1) {
+      console.warn('deja-vu: portal context has no project and known issues span several projects; showing none');
+      return { items: [] };
+    }
+    return { items: all.map(forPortal) };
+  } catch (e: any) { console.warn('getKnownIssues failed', e); return { items: [] }; }
+});
+
+resolver.define('getPublished', async ({ context }) => {
+  const key = issueKeyOf(context);
+  return key ? { published: await isPublished(key) } : {};
+});
+
+/** Panel button: show (or stop showing) this incident on the customer portal as a known issue. */
+resolver.define('setPublished', async ({ payload, context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { await setPublished(key, payload?.on === true, accountOf(context)); return { ok: true }; }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
 /** Panel button: link the selected past occurrences to this issue. The click is the confirmation. */
 resolver.define('linkRepeats', async ({ payload, context }) => {
   const key = issueKeyOf(context);
@@ -113,6 +193,26 @@ resolver.define('getBadgeDetail', async ({ context }) => {
   if (!key) return { error: 'No issue in context.' };
   try { return { detail: await badgeDetail(key) }; }
   catch (e: any) { console.error('getBadgeDetail failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+// ---------- Confluence: decision banner and the history macro ----------
+
+const pageIdOf = (context: any): string | undefined => context?.extension?.content?.id ? String(context.extension.content.id) : undefined;
+
+/** Page banner: the stored decision health of this page for the viewer (nothing for pages that are not decisions). */
+resolver.define('getDecision', async ({ context }) => {
+  const id = pageIdOf(context);
+  if (!id) return {};
+  try { return { health: await decisionForViewer(id) }; }
+  catch (e: any) { console.warn(`getDecision ${id} failed`, e); return {}; }
+});
+
+/** Macro "history of this problem": the configured incident, else the incident the page is about. */
+resolver.define('getProblemHistory', async ({ payload, context }) => {
+  try {
+    const r = await problemHistory({ issueKey: typeof payload?.issueKey === 'string' ? payload.issueKey : undefined, pageId: pageIdOf(context) });
+    return 'none' in r ? { none: r.none } : { history: r };
+  } catch (e: any) { console.error('getProblemHistory failed', e); return { error: String(e?.message ?? e) }; }
 });
 
 // ---------- triage board (global page) ----------

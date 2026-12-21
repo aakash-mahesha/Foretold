@@ -8,6 +8,12 @@ import { buildEvidence } from '../core/evidence';
 import { respond } from '../services/cases';
 import { caseForViewer, triageBoard } from '../services/triage';
 import { escalate, fixDidNotStick, followupDebt, linkAsRelated, related } from '../services/related';
+import { decisionForViewer, listDecisions } from '../services/decisions';
+import { createProblem, proposalForViewer } from '../services/problems';
+import { planForViewer } from '../services/plan';
+import { checkChangeForUser, deployWindowForUser } from '../services/change';
+import { forViewer } from '../core/revisit';
+import { jira } from '../ingest/clients';
 
 interface ActionPayload {
   context?: { jira?: { issueKey?: string }; confluence?: { contentId?: string } };
@@ -148,4 +154,77 @@ export async function getTriageAction(payload: ActionPayload) {
       estimate: `${b.hoursSaved} meeting hours saved (${b.settled} cases settled without a meeting x ${b.minutesPerCase} minutes, an assumption)`,
     };
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
+}
+
+/**
+ * Living decisions. With a page (or the page being viewed): that decision's health - incidents since it was written
+ * that match its stated risk, revisit conditions met (with the incident's own words), open promises.
+ * Without one: every decision that needs revisiting or watching, most incidents first.
+ */
+export async function getDecisionsAction(payload: ActionPayload) {
+  const pageId = str(payload.pageId) ?? payload.context?.confluence?.contentId;
+  try {
+    if (pageId) {
+      const h = await decisionForViewer(String(pageId));
+      return h ?? { note: 'This page is not a decision page (ADR, RFC, design or guide), so Déjà Vu does not track it as a decision.' };
+    }
+    const all = await listDecisions();
+    const visible = await jira.visibleKeys([...new Set(all.flatMap((d) => [...d.incidents.map((i) => i.key), ...d.openPromises.map((p) => p.key)]))]);
+    const list = all.map((d) => forViewer(d, visible)).filter((d) => d.verdict !== 'quiet')
+      .sort((a, b) => (a.verdict === b.verdict ? b.incidents.length - a.incidents.length : a.verdict === 'revisit' ? -1 : 1))
+      .map((d) => ({ page: d.page, verdict: d.verdict, headline: d.headline, conditionsMet: d.conditions.filter((c) => c.met), incidents: d.incidents.map((i) => i.key), openPromises: d.openPromises }));
+    return { decisions: list, quiet: all.length - list.length, note: 'Decisions are checked when the page or a matching incident changes.' };
+  } catch (e: any) {
+    return { error: String(e?.message ?? e) };
+  }
+}
+
+/**
+ * JSM problem management. Two-step: without confirmed=true it returns the proposal (or the existing Problem) and
+ * changes nothing; with confirmed=true it creates the Problem as the user and links the incidents.
+ */
+export async function proposeProblemAction(payload: ActionPayload, context?: ActionContext) {
+  const issueKey = (str(payload.issueKey) ?? payload.context?.jira?.issueKey)?.toUpperCase();
+  if (!issueKey) return { error: 'Which incident? Give its key, such as OPS-53.' };
+  try {
+    if (!yes(payload.confirmed)) {
+      const p = await proposalForViewer(issueKey);
+      return {
+        preview: true, ...p,
+        next: p.state === 'propose' ? 'Show the draft and ask the user to confirm. Call again with confirmed=true only after they agree.'
+          : p.state === 'linked' ? `A Problem already exists (${p.existing?.key}). Offer to link ${p.unlinked.join(', ') || 'nothing (all linked)'} instead; do not create a duplicate.`
+          : `Below the threshold (${p.occurrence} of ${p.threshold} occurrences): no Problem is proposed.`,
+      };
+    }
+    const r = await createProblem(issueKey, who(context));
+    return { created: true, ...r };
+  } catch (e: any) {
+    return { error: String(e?.message ?? e) };
+  }
+}
+
+/** Sprint / backlog memory: risks in the planned work (a sprint, given items, or the open backlog). */
+export async function checkPlanAction(payload: ActionPayload) {
+  const keys = str(payload.issueKeys)?.split(/[\s,]+/).map((k) => k.trim().toUpperCase()).filter((k) => /^[A-Z][A-Z0-9]+-\d+$/.test(k));
+  const sprintId = str(payload.sprintId);
+  try {
+    const r = await planForViewer({ issueKeys: keys?.length ? keys : undefined, sprintId: sprintId && /^\d+$/.test(sprintId) ? sprintId : undefined });
+    return { scope: r.scope, risky: r.risky, total: r.items.length, items: r.items.filter((i) => i.risk !== 'none').map((i) => ({ key: i.key, title: i.title, url: i.url, risk: i.risk, flags: i.flags.map((f) => ({ kind: f.kind, text: f.text, keys: f.keys })) })), clear: r.items.filter((i) => i.risk === 'none').map((i) => i.key) };
+  } catch (e: any) { return { error: String(e?.message ?? e) }; }
+}
+
+/** Before a merge: does this diff break a rule the team wrote after an outage, or resemble an incident? */
+export async function checkChangeAction(payload: ActionPayload) {
+  const diff = str(payload.diff);
+  if (!diff) return { error: 'Paste the diff or the code to check.' };
+  try { return await checkChangeForUser(diff.slice(0, 20000)); }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
+}
+
+/** Before a deploy: is now a risky time for this service (open incident, recent failures, sale work in progress)? */
+export async function checkDeployAction(payload: ActionPayload) {
+  const service = str(payload.service);
+  if (!service) return { error: 'Which service? For example checkout-api.' };
+  try { return await deployWindowForUser(service); }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
 }
