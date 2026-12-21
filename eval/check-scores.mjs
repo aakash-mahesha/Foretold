@@ -40,12 +40,15 @@ const FEATURE_MIN = {
   reproposalRejectionRead: 1, // rejection date, "revisit only when" and the objections are read from the rejected page
   reproposalBasisOk: 1, // the postmortem and the still-open action item the rejection relied on are named
   reproposalJudgeParseOk: 1, // the judge's JSON answer is read, and an unusable answer is refused
+  runbookRenameFacts: 1, // the service catalog's rename (order-worker -> order-pipeline) is found
+  runbookHealthAccuracy: 1, // the 4 seeded runbooks: harmful step still there (+ its closed fix), renamed service, open fix, nothing
 };
 const FEATURE_MAX = {
   decisionForbiddenIncidents: 0, // look-alike incidents (e.g. the PayRail outage) on a decision banner
   problemFalseProposals: 0, // Problems proposed for one-offs or before the 3rd occurrence
   insightsMixedProblems: 0, // recurring problems that merge two different planted causes
   reproposalSoftFalseFlags: 0, // other design pages, treated as new proposals, that the no-AI fallback would flag
+  runbookRenameFacts: 1, // "X renamed to Y" facts accepted from pages: only the real service rename (order-worker -> order-pipeline)
 };
 
 const file = path.join(import.meta.dirname, 'results.json');
