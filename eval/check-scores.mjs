@@ -41,6 +41,10 @@ const FEATURE_MIN = {
   reproposalBasisOk: 1, // the postmortem and the still-open action item the rejection relied on are named
   reproposalJudgeParseOk: 1, // the judge's JSON answer is read, and an unusable answer is refused
   runbookRenameFacts: 1, // the service catalog's rename (order-worker -> order-pipeline) is found
+  meetingTasksRead: 1, // every open action item on the 3 seeded meeting pages is read (completed ones skipped)
+  meetingShortlistRecall: 1, // the ticket each tracked action item already is, is among those the AI judge is shown
+  meetingSoftPrecision: 1, // without AI, a "possibly" ticket shown is the right one
+  meetingJudgeParseOk: 1, // the judge's answer is read, and keys it was not offered are refused
   runbookHealthAccuracy: 1, // the 4 seeded runbooks: harmful step still there (+ its closed fix), renamed service, open fix, nothing
 };
 const FEATURE_MAX = {
@@ -48,6 +52,8 @@ const FEATURE_MAX = {
   problemFalseProposals: 0, // Problems proposed for one-offs or before the 3rd occurrence
   insightsMixedProblems: 0, // recurring problems that merge two different planted causes
   reproposalSoftFalseFlags: 0, // other design pages, treated as new proposals, that the no-AI fallback would flag
+  meetingSoftOnNewWork: 0, // without AI, new action items (with look-alike tickets nearby) get no "possibly" ticket
+  meetingOtherPages: 0, // pages read as meeting notes with open tasks besides the 3 seeded ones
   runbookRenameFacts: 1, // "X renamed to Y" facts accepted from pages: only the real service rename (order-worker -> order-pipeline)
 };
 

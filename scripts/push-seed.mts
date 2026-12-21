@@ -115,7 +115,7 @@ function groundTruth(items: Item[], state?: State) {
 // ---------- markdown -> blocks -> ADF / Confluence storage ----------
 
 type Inline = { t: 'text'; v: string; code?: boolean; bold?: boolean } | { t: 'link'; v: string; href: string } | { t: 'ref'; id: string };
-type Block = { t: 'h'; level: number; c: Inline[] } | { t: 'p'; c: Inline[] } | { t: 'ul' | 'ol'; items: Inline[][] } | { t: 'code'; lang: string; v: string } | { t: 'table'; header: Inline[][]; rows: Inline[][][] } | { t: 'quote'; c: Inline[] };
+type Block = { t: 'h'; level: number; c: Inline[] } | { t: 'p'; c: Inline[] } | { t: 'ul' | 'ol'; items: Inline[][] } | { t: 'code'; lang: string; v: string } | { t: 'table'; header: Inline[][]; rows: Inline[][][] } | { t: 'quote'; c: Inline[] } | { t: 'tasks'; items: { done: boolean; c: Inline[] }[] };
 
 function inline(src: string): Inline[] {
   const out: Inline[] = [];
@@ -154,6 +154,12 @@ function blocks(md: string): Block[] {
       out.push({ t: 'table', header, rows }); continue;
     }
     if ((m = l.match(/^(#{1,6}) (.*)$/))) { flush(); out.push({ t: 'h', level: m[1].length, c: inline(m[2]) }); continue; }
+    // "- [ ] text" / "- [x] text": a Confluence task list (action items on meeting notes).
+    if ((m = l.match(/^\s*[-*] \[( |x|X)\] (.*)$/))) {
+      flush(); const its = [{ done: m[1] !== ' ', c: inline(m[2]) }];
+      while (i + 1 < lines.length && (m = lines[i + 1].match(/^\s*[-*] \[( |x|X)\] (.*)$/))) { its.push({ done: m[1] !== ' ', c: inline(m[2]) }); i++; }
+      out.push({ t: 'tasks', items: its }); continue;
+    }
     if ((m = l.match(/^\s*([-*]|\d+\.) (.*)$/))) {
       flush(); const kind = /\d/.test(m[1]) ? 'ol' : 'ul'; const its: Inline[][] = [inline(m[2])];
       while (i + 1 < lines.length && (m = lines[i + 1].match(/^\s*([-*]|\d+\.) (.*)$/))) { its.push(inline(m[2])); i++; }
@@ -168,6 +174,7 @@ function blocks(md: string): Block[] {
 }
 
 type Resolver = (id: string) => Ref | undefined;
+let taskSeq = 1; // task ids, unique within a page body
 
 function adfInline(c: Inline[], r: Resolver): any[] {
   return c.flatMap((x) => {
@@ -187,6 +194,7 @@ function toAdf(bs: Block[], r: Resolver): any {
       case 'ul': case 'ol': return { type: b.t === 'ul' ? 'bulletList' : 'orderedList', content: b.items.map((it) => ({ type: 'listItem', content: [adfPara(it, r)] })) };
       case 'code': return { type: 'codeBlock', attrs: { language: b.lang }, content: b.v ? [{ type: 'text', text: b.v }] : [] };
       case 'quote': return { type: 'blockquote', content: [adfPara(b.c, r)] };
+      case 'tasks': return { type: 'taskList', attrs: { localId: `tl-${taskSeq++}` }, content: b.items.map((it) => ({ type: 'taskItem', attrs: { localId: `t-${taskSeq++}`, state: it.done ? 'DONE' : 'TODO' }, content: adfInline(it.c, r) })) };
       case 'table': return { type: 'table', content: [
         { type: 'tableRow', content: b.header.map((h) => ({ type: 'tableHeader', content: [adfPara(h, r)] })) },
         ...b.rows.map((row) => ({ type: 'tableRow', content: row.map((c) => ({ type: 'tableCell', content: [adfPara(c, r)] })) })),
@@ -212,6 +220,7 @@ function toStorage(bs: Block[], r: Resolver): string {
       case 'p': return `<p>${htmlInline(b.c, r)}</p>`;
       case 'ul': case 'ol': return `<${b.t}>${b.items.map((it) => `<li>${htmlInline(it, r)}</li>`).join('')}</${b.t}>`;
       case 'quote': return `<blockquote><p>${htmlInline(b.c, r)}</p></blockquote>`;
+      case 'tasks': return `<ac:task-list>${b.items.map((it) => `<ac:task><ac:task-id>${taskSeq++}</ac:task-id><ac:task-status>${it.done ? 'complete' : 'incomplete'}</ac:task-status><ac:task-body>${htmlInline(it.c, r)}</ac:task-body></ac:task>`).join('')}</ac:task-list>`;
       case 'code': return `<ac:structured-macro ac:name="code"><ac:parameter ac:name="language">${esc(b.lang === 'text' ? 'none' : b.lang)}</ac:parameter><ac:plain-text-body><![CDATA[${b.v.replace(/]]>/g, ']]]]><![CDATA[>')}]]></ac:plain-text-body></ac:structured-macro>`;
       case 'table': return `<table><tbody><tr>${b.header.map((h) => `<th>${htmlInline(h, r)}</th>`).join('')}</tr>${b.rows.map((row) => `<tr>${row.map((c) => `<td>${htmlInline(c, r)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     }
