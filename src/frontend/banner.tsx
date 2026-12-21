@@ -1,5 +1,6 @@
 // Confluence page banner (item 15, living decisions): on a decision page (ADR, RFC, design, guide) whose stated
 // risk has come true since it was written. Silent on every other page and on decisions with no matching incident.
+// Also (item 16): on a proposal that brings back an idea the team rejected, what was rejected and why.
 // Reads the stored decision health (computed when the page or a matching incident changes), filtered to the viewer.
 
 import React, { useEffect, useState } from 'react';
@@ -8,6 +9,8 @@ import { call } from './call';
 import { RefList } from './refs';
 import { AskDejaVu } from './ask';
 import type { DecisionHealth } from '../core/revisit';
+import { headline } from '../core/reproposal';
+import type { Reproposal } from '../core/reproposal';
 
 type Health = DecisionHealth & { hidden: number };
 
@@ -15,12 +18,58 @@ const quote = xcss({ borderLeftWidth: 'border.width.selected', borderLeftStyle: 
 
 const App = () => {
   const [h, setH] = useState<Health | null>(null);
-  const [open, setOpen] = useState(false);
+  const [rp, setRp] = useState<Reproposal | null>(null);
   useEffect(() => {
-    call<{ health?: Health }>('getDecision').then((r) => setH(r.health ?? null)).catch(() => setH(null));
+    call<{ health?: Health; reproposal?: Reproposal }>('getDecision').then((r) => { setH(r.health ?? null); setRp(r.reproposal ?? null); }).catch(() => setH(null));
   }, []);
+  const showHealth = !!h && h.verdict !== 'quiet';
+  if (!showHealth && !rp) return null;
+  return (
+    <Stack space="space.200">
+      {rp ? <ReproposalBanner r={rp} /> : null}
+      {showHealth ? <DecisionBanner h={h!} /> : null}
+    </Stack>
+  );
+};
 
-  if (!h || h.verdict === 'quiet') return null;
+/** Item 16: this proposal brings back an idea the team rejected. Facts about the rejection come from that page. */
+const ReproposalBanner = ({ r }: { r: Reproposal }) => (
+  <Stack space="space.150">
+    {r.matches.map((m) => (
+      <SectionMessage key={m.page.id} appearance={m.verdict === 'reproposes' ? 'warning' : 'information'} title={`Déjà Vu: ${headline(m)}`}>
+        <Stack space="space.150">
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Link href={m.page.url} openNewTab>{m.page.title}</Link>
+            <Lozenge appearance="removed">{m.rejection.date ? `Rejected ${m.rejection.date}` : 'Rejected'}</Lozenge>
+          </Inline>
+          {m.idea ? <Text><Strong>Same idea:</Strong> {m.idea}</Text> : null}
+          {m.rejection.objections.length ? (
+            <Stack space="space.050">
+              <Text size="small"><Strong>Why it was rejected</Strong></Text>
+              {m.rejection.objections.slice(0, 3).map((o) => <Box key={o} xcss={quote}><Text size="small">{o}</Text></Box>)}
+            </Stack>
+          ) : m.rejection.decision ? <Box xcss={quote}><Text size="small">{m.rejection.decision}</Text></Box> : null}
+          {m.rejection.revisitWhen ? <Text size="small"><Strong>It said to revisit only when:</Strong> {m.rejection.revisitWhen}</Text> : null}
+          {m.basis.length ? (
+            <Stack space="space.075">
+              <Text size="small"><Strong>What the rejection relied on</Strong></Text>
+              <RefList refs={m.basis.map((b) => ({ key: b.key, title: b.title, url: b.url, status: b.status }))} max={4} />
+            </Stack>
+          ) : null}
+          {m.differs && !/^nothing\.?$/i.test(m.differs) ? <Text size="small"><Strong>What is new this time:</Strong> {m.differs}</Text> : null}
+          <Text size="small" color="color.text.subtlest">{m.verdict === 'reproposes'
+            ? `Judged by Déjà Vu AI from the two proposals; the rejection details are quoted from the rejected page. Checked ${r.at.slice(0, 16).replace('T', ' ')} UTC.`
+            : `Not judged by AI (${r.note ?? 'unavailable'}): the two pages only overlap in the services they touch. Checked ${r.at.slice(0, 16).replace('T', ' ')} UTC.`}</Text>
+          <AskDejaVu prompt={`Does the proposal on this page re-propose "${m.page.title}", which was rejected? What were the reasons, are they still true, and what would need to change?`} hint="Rovo compares this proposal with the rejected one." />
+        </Stack>
+      </SectionMessage>
+    ))}
+  </Stack>
+);
+
+/** Item 15: the decision's stated risk came true since it was written. */
+const DecisionBanner = ({ h }: { h: Health }) => {
+  const [open, setOpen] = useState(false);
   const met = h.conditions.filter((c) => c.met);
   const manual = h.conditions.filter((c) => !c.checkable);
 
