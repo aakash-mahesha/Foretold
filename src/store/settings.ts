@@ -20,6 +20,8 @@ export interface Settings {
   llmEnabled?: boolean;
   /** Cap on LLM calls per calendar month; when reached, the free templates are used. Default 200. */
   llmMonthlyCalls?: number;
+  /** SQL writes per UTC day after which background work pauses itself until midnight (cost guardrail). Default 50,000; 0 = no limit. */
+  sqlDailyWriteBudget?: number;
   /** Assumed minutes of meeting time one triage case takes when done in a triage meeting (for the board's estimate). Default 30. */
   triageMinutesPerCase?: number;
   /** Occurrences after which Déjà Vu proposes a Problem record (JSM problem management). Default 3. */
@@ -78,6 +80,7 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
   if (input.problemThreshold !== undefined && !(Number.isInteger(input.problemThreshold) && input.problemThreshold >= 2 && input.problemThreshold <= 50)) return { ok: false, error: 'problemThreshold must be a whole number from 2 to 50.' };
   if (input.reviewPrefill !== undefined && typeof input.reviewPrefill !== 'boolean') return { ok: false, error: 'reviewPrefill must be true or false.' };
   if (input.llmMonthlyCalls !== undefined && !(Number.isInteger(input.llmMonthlyCalls) && input.llmMonthlyCalls >= 0 && input.llmMonthlyCalls <= 100000)) return { ok: false, error: 'llmMonthlyCalls must be a whole number from 0 to 100000.' };
+  if (input.sqlDailyWriteBudget !== undefined && !(Number.isInteger(input.sqlDailyWriteBudget) && input.sqlDailyWriteBudget >= 0 && input.sqlDailyWriteBudget <= 10_000_000)) return { ok: false, error: 'sqlDailyWriteBudget must be a whole number from 0 (no limit) to 10000000.' };
   if (input.triageNotify !== undefined && input.triageNotify !== 'suggest' && input.triageNotify !== 'notify') return { ok: false, error: 'triageNotify must be "suggest" or "notify".' };
   if (input.triageNotifyProjects !== undefined && !arr(input.triageNotifyProjects)) return { ok: false, error: 'triageNotifyProjects must be a list of project keys.' };
   if (input.triageFixProject !== undefined && typeof input.triageFixProject !== 'string') return { ok: false, error: 'triageFixProject must be a project key.' };
@@ -102,6 +105,7 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
       badgeEnabled: input.badgeEnabled === false ? false : undefined,
       llmEnabled: input.llmEnabled === false ? false : undefined,
       llmMonthlyCalls: input.llmMonthlyCalls,
+      sqlDailyWriteBudget: input.sqlDailyWriteBudget,
       triageMinutesPerCase: input.triageMinutesPerCase,
       problemThreshold: input.problemThreshold,
       reviewPrefill: input.reviewPrefill === false ? false : undefined,

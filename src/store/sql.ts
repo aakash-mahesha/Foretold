@@ -6,12 +6,18 @@
 //   audit    every write the app performs on behalf of a user
 
 import { createHash } from 'node:crypto';
-import { sql, migrationRunner } from '@forge/sql';
+import { sql as forgeSql, migrationRunner } from '@forge/sql';
+import { countSql } from './usage';
 import type { Doc } from '../core/doc';
 import type { Features } from '../core/features';
 import { indexTerms } from '../core/features';
 import type { IndexReader, IndexStats, Stored } from '../core/match';
 import type { BadgeData, RefRole } from '../core/badge';
+
+// Every statement is counted for the admin page's cost panel (src/store/usage.ts); each prepared statement here runs once.
+const sql = {
+  prepare<T = unknown>(query: string) { countSql(query); return forgeSql.prepare<T>(query); },
+};
 
 let schemaReady: Promise<void> | undefined;
 
