@@ -25,9 +25,12 @@ const FEATURE_MIN = {
   decisionConditionAccuracy: 1, // "revisit when" conditions called met only when an incident proves it
   decisionIncidentPrecision: 0.9, // incidents on a decision banner that really belong to its risk
   decisionIncidentRecall: 0.85,
+  problemStateAccuracy: 0.9, // Problem proposed exactly from the 3rd occurrence of a planted cluster
+  problemLinkPrecision: 0.95, // incidents a proposed Problem would link that really belong to the cluster
 };
 const FEATURE_MAX = {
   decisionForbiddenIncidents: 0, // look-alike incidents (e.g. the PayRail outage) on a decision banner
+  problemFalseProposals: 0, // Problems proposed for one-offs or before the 3rd occurrence
 };
 
 const file = path.join(import.meta.dirname, 'results.json');
