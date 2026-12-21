@@ -9,6 +9,7 @@ import { respond } from '../services/cases';
 import { caseForViewer, triageBoard } from '../services/triage';
 import { escalate, fixDidNotStick, followupDebt, linkAsRelated, related } from '../services/related';
 import { decisionForViewer, listDecisions } from '../services/decisions';
+import { createProblem, proposalForViewer } from '../services/problems';
 import { forViewer } from '../core/revisit';
 import { jira } from '../ingest/clients';
 
@@ -171,6 +172,30 @@ export async function getDecisionsAction(payload: ActionPayload) {
       .sort((a, b) => (a.verdict === b.verdict ? b.incidents.length - a.incidents.length : a.verdict === 'revisit' ? -1 : 1))
       .map((d) => ({ page: d.page, verdict: d.verdict, headline: d.headline, conditionsMet: d.conditions.filter((c) => c.met), incidents: d.incidents.map((i) => i.key), openPromises: d.openPromises }));
     return { decisions: list, quiet: all.length - list.length, note: 'Decisions are checked when the page or a matching incident changes.' };
+  } catch (e: any) {
+    return { error: String(e?.message ?? e) };
+  }
+}
+
+/**
+ * JSM problem management. Two-step: without confirmed=true it returns the proposal (or the existing Problem) and
+ * changes nothing; with confirmed=true it creates the Problem as the user and links the incidents.
+ */
+export async function proposeProblemAction(payload: ActionPayload, context?: ActionContext) {
+  const issueKey = (str(payload.issueKey) ?? payload.context?.jira?.issueKey)?.toUpperCase();
+  if (!issueKey) return { error: 'Which incident? Give its key, such as OPS-53.' };
+  try {
+    if (!yes(payload.confirmed)) {
+      const p = await proposalForViewer(issueKey);
+      return {
+        preview: true, ...p,
+        next: p.state === 'propose' ? 'Show the draft and ask the user to confirm. Call again with confirmed=true only after they agree.'
+          : p.state === 'linked' ? `A Problem already exists (${p.existing?.key}). Offer to link ${p.unlinked.join(', ') || 'nothing (all linked)'} instead; do not create a duplicate.`
+          : `Below the threshold (${p.occurrence} of ${p.threshold} occurrences): no Problem is proposed.`,
+      };
+    }
+    const r = await createProblem(issueKey, who(context));
+    return { created: true, ...r };
   } catch (e: any) {
     return { error: String(e?.message ?? e) };
   }

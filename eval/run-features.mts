@@ -12,6 +12,10 @@ import { extractFeatures } from '../src/core/features';
 import { MemoryIndex } from '../src/core/index-mem';
 import { buildDecisionHealth, citingIncidents, isDecision, matchRisk, riskIncidents } from '../src/core/revisit';
 import type { IncidentText } from '../src/core/revisit';
+import { findRelated } from '../src/core/match';
+import { buildEvidence } from '../src/core/evidence';
+import { detectFixDidNotStick } from '../src/core/stick';
+import { DEFAULT_PROBLEM_THRESHOLD, proposeProblem } from '../src/core/problem';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VERBOSE = process.argv.includes('--verbose');
@@ -74,7 +78,40 @@ for (const [seedId, want] of Object.entries<any>(labels.decisions)) {
   if (VERBOSE) console.log(`${seedId}: ${h.headline}\n  ${h.conditions.map((c) => `${c.met ? 'MET' : '-'} ${c.text}${c.evidence ? ` <- ${c.evidence.key}` : ''}`).join('\n  ')}`);
 }
 
+// ---------- item 9: problem proposals ----------
+// Expected: "propose" exactly when an incident is at least the 3rd of its planted cluster (by date); one-offs never.
+// Every incident a draft would link must belong to the same cluster.
+
+const prob = { right: 0, total: 0, tp: 0, fp: 0, linkOk: 0, linkTotal: 0 };
+const probRows: string[] = [];
+const clusterOf = new Map<string, string>();
+for (const [c, items] of Object.entries<any[]>(truth.clusters)) for (const x of items) clusterOf.set(x.ref, c);
+for (const q of truth.queries.filter((x: any) => x.kind === 'incident')) if (q.cluster) clusterOf.set(q.ref, q.cluster);
+const docOf = (key: string) => [...byId.values()].find((x) => x.doc.key === key);
+for (const q of truth.queries.filter((x: any) => x.kind === 'incident')) {
+  const m = docOf(q.ref);
+  if (!m) continue;
+  const c = clusterOf.get(q.ref);
+  const position = c ? [...clusterOf.entries()].filter(([, cc]) => cc === c).map(([k]) => docOf(k)).filter((d) => d && d.doc.occurredAt <= m.doc.occurredAt).length : 1;
+  const want = position >= DEFAULT_PROBLEM_THRESHOLD ? 'propose' : 'below-threshold';
+  const stored = { doc: m.doc, f: extractFeatures(m.doc, m.content) };
+  const res = await findRelated(stored, index, { asOf: m.doc.occurredAt, now: NOW });
+  const pack = buildEvidence(res);
+  pack.fixDidNotStick = await detectFixDidNotStick(res, index);
+  const cluster = (await index.load([m.doc.id, ...res.recurrence.items.map((h) => h.id)])).map((s) => s.doc);
+  const p = proposeProblem(pack, cluster, []);
+  prob.total++;
+  if (p.state === want) prob.right++;
+  if (p.state === 'propose' && want === 'propose') prob.tp++;
+  if (p.state === 'propose' && want !== 'propose') prob.fp++;
+  for (const k of p.draft?.incidents ?? []) { prob.linkTotal++; if (c && clusterOf.get(k) === c) prob.linkOk++; else probRows.push(`${q.ref}: draft would link ${k} (not in ${c ?? 'a cluster'})`); }
+  if (p.state !== want) probRows.push(`${q.ref} (${c ?? 'one-off'} #${position}): ${p.state}, want ${want} (occurrence ${p.occurrence})`);
+}
+
 const summary: Record<string, number> = {
+  problemStateAccuracy: +(prob.right / Math.max(prob.total, 1)).toFixed(3),
+  problemFalseProposals: prob.fp,
+  problemLinkPrecision: +(prob.linkOk / Math.max(prob.linkTotal, 1)).toFixed(3),
   decisionVerdictAccuracy: +(dec.verdictRight / Math.max(dec.verdictTotal, 1)).toFixed(3),
   decisionConditionAccuracy: +(dec.condRight / Math.max(dec.condTotal, 1)).toFixed(3),
   decisionIncidentPrecision: +(dec.tp / Math.max(dec.tp + dec.fp, 1)).toFixed(3),
@@ -82,6 +119,7 @@ const summary: Record<string, number> = {
   decisionForbiddenIncidents: dec.forbidden,
 };
 
+if (probRows.length) { console.log('problems: misses and extras'); for (const r of probRows) console.log(`  ${r}`); }
 if (decRows.length) { console.log('decisions: problems'); for (const r of decRows) console.log(`  ${r}`); }
 console.log(JSON.stringify(summary, null, 2));
 fs.writeFileSync(path.join(ROOT, 'eval', 'feature-results.json'), JSON.stringify({ ranAt: new Date().toISOString(), summary }, null, 2) + '\n');

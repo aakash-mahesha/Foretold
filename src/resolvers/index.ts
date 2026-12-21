@@ -13,6 +13,8 @@ import { ensureIndexed, startCrawl } from '../ingest/indexer';
 import demoSettings from '../../seed/settings.json';
 import { decisionForViewer } from '../services/decisions';
 import { problemHistory } from '../services/history';
+import { createProblem, linkToProblem, proposalForViewer } from '../services/problems';
+import { forPortal, isPublished, listKnownIssues, setPublished } from '../services/known';
 
 const resolver = new Resolver();
 const index = new SqlIndex();
@@ -90,6 +92,52 @@ resolver.define('respondToTriage', async ({ payload, context }) => {
     const draft = answer === 'same' ? await draftForViewer(key).catch(() => undefined) : undefined;
     return { case: c, draft };
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+/** Problem card: propose a Problem record (or show the one that covers this problem). Read only. */
+resolver.define('getProblem', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return {};
+  try { return { proposal: await proposalForViewer(key) }; }
+  catch (e: any) { console.warn('getProblem failed', e); return {}; }
+});
+
+/** Problem card button (after the confirm dialog): create the Problem as the viewer and link the incidents. */
+resolver.define('createProblem', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return await createProblem(key, accountOf(context)); }
+  catch (e: any) { console.error('createProblem failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+resolver.define('linkToProblem', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return await linkToProblem(key, accountOf(context)); }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+// ---------- portal deflection ----------
+
+/** Portal request form: published known issues only (an agent chose to show each one), no internal keys. */
+resolver.define('getKnownIssues', async ({ context }) => {
+  try {
+    const project = (context as any)?.extension?.project?.key as string | undefined;
+    return { items: (await listKnownIssues(project)).map(forPortal) };
+  } catch (e: any) { console.warn('getKnownIssues failed', e); return { items: [] }; }
+});
+
+resolver.define('getPublished', async ({ context }) => {
+  const key = issueKeyOf(context);
+  return key ? { published: await isPublished(key) } : {};
+});
+
+/** Panel button: show (or stop showing) this incident on the customer portal as a known issue. */
+resolver.define('setPublished', async ({ payload, context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { await setPublished(key, payload?.on === true, accountOf(context)); return { ok: true }; }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
 });
 
 /** Panel button: link the selected past occurrences to this issue. The click is the confirmation. */

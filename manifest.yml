@@ -51,6 +51,15 @@ modules:
       description: Earlier occurrences, how each was fixed and how soon it came back, open promises and the decisions involved. Live.
       config: true
 
+  # Portal deflection (item 8): known issues an agent published, on the customer portal's request form.
+  jiraServiceManagement:portalRequestCreatePropertyPanel:
+    - key: deja-vu-known-issues
+      resource: portal
+      resolver:
+        function: resolver
+      render: native
+      title: Known issues
+
   jira:adminPage:
     - key: deja-vu-admin
       resource: admin
@@ -78,6 +87,7 @@ modules:
         - respond-to-triage
         - get-triage
         - get-decisions
+        - propose-problem
 
   rovo:mcp:
     - key: deja-vu-mcp
@@ -185,6 +195,22 @@ modules:
           type: string
           required: false
           description: Numeric id of a decision page (ADR, RFC, design). Leave empty for the page being viewed, or for all decisions.
+    - key: propose-problem
+      name: Propose a Problem record
+      function: propose-problem-fn
+      actionVerb: CREATE
+      description: JSM problem management for a recurring incident - propose a Problem with the incidents linked, or name the existing one. Two-step - without confirmed=true it only returns a preview.
+      inputs:
+        issueKey:
+          title: Incident key
+          type: string
+          required: false
+          description: The recurring incident, such as OPS-53. Leave empty to use the issue being viewed.
+        confirmed:
+          title: Confirmed by the user
+          type: boolean
+          required: false
+          description: Set to true only after the user explicitly agreed to create the Problem.
     - key: respond-to-triage
       name: Answer a triage case
       function: respond-to-triage-fn
@@ -284,6 +310,8 @@ modules:
       handler: index.getTriageAction
     - key: get-decisions-fn
       handler: index.getDecisionsAction
+    - key: propose-problem-fn
+      handler: index.proposeProblemAction
     - key: respond-to-triage-fn
       handler: index.respondToTriageAction
     - key: escalate-fn
@@ -311,6 +339,8 @@ resources:
     path: src/frontend/banner.tsx
   - key: history
     path: src/frontend/history.tsx
+  - key: portal
+    path: src/frontend/portal.tsx
   - key: agent-prompt
     path: src/agent
 
