@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, User } from '@forge/react';
 import { call } from './call';
+import { KeyLinks } from './refs';
 import type { TriageCase } from '../core/triage';
 
 interface Board {
@@ -54,7 +55,7 @@ export const TriageBoard = () => {
       { key: 'state', content: <Lozenge appearance={STATE[c.state].look}>{STATE[c.state].text}</Lozenge> },
       { key: 'asked', content: <Stack space="space.025">{c.experts.slice(0, 3).map((e) => (e.accountId ? <User key={e.accountId} accountId={e.accountId} /> : <Text key={e.name}>{e.name}</Text>))}</Stack> },
       { key: 'answers', content: <Text size="small">{c.responses.length ? c.responses.map((r) => `${r.name ?? 'someone'}: ${ANSWER[r.answer]}`).join(' · ') : 'No answer yet'}</Text> },
-      { key: 'promises', content: <Text size="small">{c.summary?.openPromises.length ? c.summary.openPromises.join(', ') : '—'}</Text> },
+      { key: 'promises', content: <KeyLinks keys={c.summary?.openPromises ?? []} site={board.site} /> },
       { key: 'updated', content: <Text size="small">{when(c.updatedAt)}</Text> },
     ],
   }));

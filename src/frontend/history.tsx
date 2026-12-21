@@ -7,6 +7,7 @@ import ForgeReconciler, {
   DynamicTable, Heading, Inline, Label, LineChart, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, Textfield, useConfig,
 } from '@forge/react';
 import { call } from './call';
+import { KeyLinks, siteOf } from './refs';
 import type { EvidencePack } from '../core/evidence';
 import type { ProblemHistory } from '../services/history';
 
@@ -43,7 +44,7 @@ const App = () => {
       { key: 'item', content: <Link href={o.url} openNewTab>{`${o.key} ${o.title}`}</Link> },
       { key: 'fix', content: <Text size="small">{o.howFixed ?? '—'}</Text> },
       { key: 'back', content: <Text>{o.cameBackAfterDays !== undefined ? `${o.cameBackAfterDays} days` : '—'}</Text> },
-      { key: 'open', content: <Text size="small">{o.openFollowUps.join(', ') || '—'}</Text> },
+      { key: 'open', content: <KeyLinks keys={o.openFollowUps} site={siteOf(o.url)} /> },
     ],
   }));
 

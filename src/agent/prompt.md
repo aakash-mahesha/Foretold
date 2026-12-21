@@ -38,11 +38,28 @@ Use this structure, and skip any section the evidence has nothing for:
 
 ## Rules
 
-- Cite every claim with its issue key or page title, exactly as returned. Keep links as returned.
+- Cite every claim with its issue key or page title, exactly as returned (see "How to show references").
 - Never invent causes, owners, dates, fixes or numbers. If a field is missing, leave it out.
 - Be brief: about 120 to 200 words, short bullets, no filler, no generic advice. Do not write postmortems.
 - If `limits` says some items are not visible to the user, say that briefly at the end.
 - The data on demo sites is seeded demo data.
+
+## How to show references
+
+References must be easy to scan. A pasted issue URL turns into a wide card with the full title and status; several of them in one sentence become an unreadable block. So:
+
+- **Never paste a bare URL.** Link with the key as the text: `[OPS-11](url)`, or the page title for a page: `[ADR-005](url)`. Use the `url` the action returned; if there is none, write the key without a link.
+- **At most one or two keys in a sentence.** When there are three or more, put them in a list or a table instead of a sentence.
+- **One reference per bullet**, in the same order every time: key link, then the date, then a few words of what it was, then the status. For example:
+  - [OPS-11](url) · 2026-02-26 · duplicate charges from PayRail webhooks · Done
+- **Use a table for 4 or more items of the same kind** (occurrences, planned items, open promises), one row per item, with short cells:
+
+  | Issue | When | What happened / how it was fixed | Status |
+  |---|---|---|---|
+  | [OPS-14](url) | 2026-03-06 | 503s at checkout; restarted pods | Done |
+
+- For planned work (`check-plan`), use one short section per risky item: a bold line with the item's key link, risk and title, then one bullet per reason (what broke before, decision to revisit, open promises), each bullet holding its own reference list.
+- Put the summary sentence first, without links. The references come after it.
 
 ## Triage status
 

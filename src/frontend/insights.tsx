@@ -7,6 +7,7 @@ import {
   SectionMessage, Spinner, Stack, StackBarChart, Strong, Tab, TabList, TabPanel, Tabs, Text, xcss,
 } from '@forge/react';
 import { call } from './call';
+import { KeyLinks, siteOf } from './refs';
 import type { Insights, ProblemSummary } from '../core/insights';
 import type { Rule } from '../core/change';
 
@@ -46,7 +47,7 @@ function Problems({ items, cols }: { items: ProblemSummary[]; cols: ('impact' | 
           { key: 'w', content: <Text size="small">{`${p.first} / ${p.last}`}</Text> },
           ...(cols.includes('trend') ? [{ key: 't', content: <Lozenge appearance={TREND[p.trend].look}>{TREND[p.trend].text}</Lozenge> }] : []),
           ...(cols.includes('impact') ? [{ key: 'i', content: <Text>{String(p.impactHours)}</Text> }] : []),
-          ...(cols.includes('promises') ? [{ key: 'o', content: <Text size="small">{p.openPromises.join(', ') || '—'}</Text> }] : []),
+          ...(cols.includes('promises') ? [{ key: 'o', content: <KeyLinks keys={p.openPromises} site={siteOf(p.url)} /> }] : []),
           ...(cols.includes('error') ? [{ key: 'e', content: <Text size="small">{p.errorLine ?? '—'}</Text> }] : []),
         ],
       }))}
@@ -98,7 +99,10 @@ export const InsightsView = () => {
             </Inline>
             {top ? (
               <SectionMessage appearance="warning" title="The biggest repeat">
-                <Text>{`"${top.title}" has happened ${top.count} times since ${top.first}${top.trend === 'faster' ? ' and is coming back faster' : ''}. ${top.openPromises.length ? `The fixes promised for it (${top.openPromises.join(', ')}) are still open.` : 'No promised fix is open for it.'}`}</Text>
+                <Stack space="space.100">
+                  <Text>{`"${top.title}" has happened ${top.count} times since ${top.first}${top.trend === 'faster' ? ' and is coming back faster' : ''}. ${top.openPromises.length ? `The ${top.openPromises.length === 1 ? 'fix' : `${top.openPromises.length} fixes`} promised for it ${top.openPromises.length === 1 ? 'is' : 'are'} still open:` : 'No promised fix is open for it.'}`}</Text>
+                  {top.openPromises.length ? <KeyLinks keys={top.openPromises} site={siteOf(top.url)} /> : null}
+                </Stack>
               </SectionMessage>
             ) : null}
             <StackBarChart data={d.byMonth} xAccessor="month" yAccessor="incidents" colorAccessor="kind" title="Incidents per month: first time vs repeat" height={300} hideMenu />

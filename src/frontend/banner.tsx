@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { BarChart, Box, Button, Inline, Link, Lozenge, SectionMessage, Stack, Strong, Text, xcss } from '@forge/react';
 import { call } from './call';
+import { RefList } from './refs';
 import { AskDejaVu } from './ask';
 import type { DecisionHealth } from '../core/revisit';
 
@@ -40,16 +41,15 @@ const App = () => {
             ) : null}
           </Stack>
         ))}
-        <Inline space="space.100" shouldWrap alignBlock="center">
-          <Text size="small"><Strong>Incidents since it was written:</Strong></Text>
-          {h.incidents.map((i) => <Link key={i.key} href={i.url} openNewTab>{i.key}</Link>)}
-          {h.hidden ? <Text size="small" color="color.text.subtlest">{`(+${h.hidden} you cannot open)`}</Text> : null}
-        </Inline>
+        <Stack space="space.075">
+          <Text size="small"><Strong>{`Incidents since it was written (${h.incidents.length})`}</Strong>{h.hidden ? ` and ${h.hidden} you cannot open` : ''}</Text>
+          <RefList refs={h.incidents.map((i) => ({ key: i.key, title: i.title, url: i.url, date: i.date }))} max={4} />
+        </Stack>
         {h.openPromises.length ? (
-          <Text size="small">
-            <Strong>Still open from those postmortems:</Strong>{' '}
-            {h.openPromises.map((p) => `${p.key} (${p.owner}, ${p.openDays} days${p.overdueDays ? `, ${p.overdueDays} overdue` : ''})`).join(' · ')}
-          </Text>
+          <Stack space="space.075">
+            <Text size="small"><Strong>Still open from those postmortems</Strong></Text>
+            <RefList refs={h.openPromises.map((p) => ({ key: p.key, title: p.title, url: p.url, status: p.overdueDays ? 'Overdue' : 'Open', note: `${p.owner}, open ${p.openDays} days${p.overdueDays ? `, ${p.overdueDays} overdue` : ''}` }))} />
+          </Stack>
         ) : null}
         {h.nextStep ? <Text size="small"><Strong>What this page said to do then:</Strong> {h.nextStep}</Text> : null}
         <Inline space="space.100" alignBlock="center" shouldWrap>
