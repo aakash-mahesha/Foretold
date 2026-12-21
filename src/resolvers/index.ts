@@ -8,7 +8,7 @@ import { respond } from '../services/cases';
 import { DEFAULT_MONTHLY_CALLS, getUsage } from '../services/llm';
 import { getSettings, getStatus, saveSettings, validateSettings } from '../store/settings';
 import type { Settings } from '../store/settings';
-import { SqlIndex, recentAudit } from '../store/sql';
+import { SqlIndex, audit, recentAudit } from '../store/sql';
 import { ensureIndexed, startCrawl } from '../ingest/indexer';
 import { jira } from '../ingest/clients';
 import demoSettings from '../../seed/settings.json';
@@ -24,6 +24,7 @@ import { buildFacts, insightsForViewer } from '../services/insights';
 import { checkPromiseAgeing, lastAgeingRun } from '../services/ageing';
 import { allRules } from '../services/change';
 import { analyseChangeRisk, changeRiskForViewer } from '../services/changerisk';
+import { duplicateHint, duplicateWarningState, setDuplicateWarning } from '../services/duplicate';
 import { approvalForViewer, approve, dismiss } from '../services/approval';
 import { notifyScrumMaster } from '../services/notify';
 
@@ -104,6 +105,23 @@ resolver.define('respondToTriage', async ({ payload, context }) => {
     if (answer === 'same') await notifyScrumMaster(key, c).catch((e) => console.warn(`deja-vu: scrum master ping on ${key} failed`, e));
     return { case: c, draft };
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+/** Create screen (item 3): the duplicate hint for what the person typed. Runs as them; nothing is stored. */
+resolver.define('getDuplicateHint', async ({ payload }) => {
+  try { return { hint: (await duplicateHint(payload ?? {})) ?? null }; }
+  catch (e: any) { console.warn('getDuplicateHint failed', e); return { hint: null }; }
+});
+
+/** Admin page: turn the create-screen duplicate warning on (for the indexed projects) or off. Jira admins only. */
+resolver.define('setDuplicateWarning', async ({ payload, context }) => {
+  if (!(await jira.isJiraAdmin().catch(() => false))) return { error: 'Only a Jira administrator can change the create-screen warning.' };
+  try {
+    const state = await setDuplicateWarning(payload?.enabled === true);
+    await audit(accountOf(context), state ? 'duplicate-warning-on' : 'duplicate-warning-off', state ? state.projects.join(',') : '-', state ?? {}).catch(() => undefined);
+    return { state: state ?? null };
+  }
+  catch (e: any) { console.error('setDuplicateWarning failed', e); return { error: String(e?.message ?? e) }; }
 });
 
 /** Change-risk card (item 10): what history says about this change request, as the viewer may see it. Read only. */
@@ -284,9 +302,9 @@ resolver.define('getBoard', async () => {
 // ---------- admin page ----------
 
 resolver.define('adminStatus', async () => {
-  const [settings, status, kinds, auditRows, llmUsage, ageing] = await Promise.all([getSettings(), getStatus(), index.countsByKind().catch(() => ({})), recentAudit(10).catch(() => []), getUsage().catch(() => undefined), lastAgeingRun().catch(() => undefined)]);
+  const [settings, status, kinds, auditRows, llmUsage, ageing, duplicateWarning] = await Promise.all([getSettings(), getStatus(), index.countsByKind().catch(() => ({})), recentAudit(10).catch(() => []), getUsage().catch(() => undefined), lastAgeingRun().catch(() => undefined), duplicateWarningState().catch(() => undefined)]);
   return {
-    settings, status, kinds, audit: auditRows, badgeEnabled: settings.badgeEnabled !== false, ageing,
+    settings, status, kinds, audit: auditRows, badgeEnabled: settings.badgeEnabled !== false, ageing, duplicateWarning: duplicateWarning ?? null,
     llm: { enabled: settings.llmEnabled !== false, cap: settings.llmMonthlyCalls ?? DEFAULT_MONTHLY_CALLS, usage: llmUsage },
   };
 });
