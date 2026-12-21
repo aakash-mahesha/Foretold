@@ -6,7 +6,7 @@
 
 import { kvs } from '@forge/kvs';
 import { planNotification, notifyReason } from '../core/notify';
-import type { Expert } from '../core/triage';
+import type { Expert, TriageCase } from '../core/triage';
 import { jira } from '../ingest/clients';
 import { audit } from '../store/sql';
 import { getSettings } from '../store/settings';
@@ -67,4 +67,32 @@ export async function notifyExperts(issueKey: string, analysis: Analysis, create
   await audit('app', 'triage-notify', issueKey, { to: plan.ping.map((e) => ({ accountId: e.accountId, name: e.name, reason: e.reasons[0] })) }).catch((e) => console.warn('deja-vu: audit failed', e));
   console.info(`deja-vu: pinged ${plan.ping.map((e) => e.name).join(', ')} on ${issueKey}`);
   return { pinged: plan.ping.map((e) => e.name) };
+}
+
+const SM_NOTIFIED = (issueKey: string) => `triage-sm-notified:${issueKey}`;
+
+/**
+ * When an expert takes a case (awaiting approval), ping the scrum master once: the setting triageScrumMaster (a name
+ * or account id), else the lead of the project the fix goes to. Only in "notify" mode; never the person who took it
+ * (they know), and only someone who can open the issue. The comment names no evidence.
+ */
+export async function notifyScrumMaster(issueKey: string, c: TriageCase): Promise<string | undefined> {
+  const settings = await getSettings();
+  if ((settings.triageNotify ?? 'suggest') !== 'notify' || c.state !== 'awaiting-approval') return undefined;
+  if (settings.triageNotifyProjects?.length && !settings.triageNotifyProjects.includes(issueKey.split('-')[0])) return undefined;
+  if (await kvs.get(SM_NOTIFIED(issueKey))) return undefined;
+  const fixProject = settings.triageFixProject ?? issueKey.split('-')[0];
+  const sm = settings.triageScrumMaster ? await jira.findUser(settings.triageScrumMaster) : await jira.projectLead(fixProject);
+  if (!sm || sm.accountId === c.owner?.accountId) return undefined;
+  if (!(await jira.userCanView(sm.accountId, issueKey).catch(() => false))) return undefined;
+  await kvs.set(SM_NOTIFIED(issueKey), { at: new Date().toISOString(), to: sm.accountId });
+  await jira.comment(issueKey, { type: 'doc', version: 1, content: [
+    { type: 'paragraph', content: [
+      { type: 'mention', attrs: { id: sm.accountId, text: `@${sm.name}` } },
+      { type: 'text', text: ` ${c.owner?.name ?? 'An expert'} took this (same problem as before). The fix ticket is drafted and waits for your approval in the Déjà Vu panel.` },
+    ] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Posted automatically (admin setting triageNotify).', marks: [{ type: 'em' }] }] },
+  ] }, 'app');
+  await audit('app', 'triage-notify-scrum-master', issueKey, { to: sm.accountId, owner: c.owner?.accountId }).catch(() => undefined);
+  return sm.name;
 }

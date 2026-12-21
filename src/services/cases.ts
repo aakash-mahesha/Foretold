@@ -102,6 +102,20 @@ export async function respond(issueKey: string, accountId: string, input: Respon
   return next;
 }
 
+/**
+ * Close a case: approved by the scrum master (done, with the approval) or dismissed. Re-reads the case and only
+ * moves it from awaiting-approval (approve) or any open state (dismiss), so a second click changes nothing.
+ */
+export async function closeCase(issueKey: string, next: { state: 'done'; approval: NonNullable<TriageCase['approval']> } | { state: 'dismissed'; by: string }): Promise<TriageCase> {
+  const c = await getCase(issueKey);
+  if (!c) throw new Error(`${issueKey} has no triage case.`);
+  if (next.state === 'done' && c.state !== 'awaiting-approval') throw new Error(`${issueKey} is ${c.state}, not waiting for approval.`);
+  if (next.state === 'dismissed' && (c.state === 'done' || c.state === 'dismissed')) throw new Error(`${issueKey} is already ${c.state}.`);
+  const closed: TriageCase = next.state === 'done' ? { ...c, state: 'done', approval: next.approval } : { ...c, state: 'dismissed' };
+  await saveCase(closed);
+  return closed;
+}
+
 export const DEFAULT_MINUTES_PER_CASE = 30;
 
 export interface Board {

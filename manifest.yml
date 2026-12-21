@@ -462,6 +462,11 @@ permissions:
     - read:jira-work
     - write:jira-work
     - read:jira-user
+    # Scrum master approval (Jira Software): list the fix project's scrum boards and sprints, add the ticket to a sprint.
+    - read:board-scope:jira-software
+    - read:project:jira
+    - read:sprint:jira-software
+    - write:sprint:jira-software
     - read:confluence-content.summary
     - read:page:confluence
     - read:label:confluence
