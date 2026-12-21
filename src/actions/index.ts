@@ -209,7 +209,7 @@ export async function checkPlanAction(payload: ActionPayload) {
   const sprintId = str(payload.sprintId);
   try {
     const r = await planForViewer({ issueKeys: keys?.length ? keys : undefined, sprintId: sprintId && /^\d+$/.test(sprintId) ? sprintId : undefined });
-    return { scope: r.scope, risky: r.risky, total: r.items.length, items: r.items.filter((i) => i.risk !== 'none').map((i) => ({ key: i.key, title: i.title, url: i.url, risk: i.risk, flags: i.flags.map((f) => ({ kind: f.kind, text: f.text, keys: f.keys })) })), clear: r.items.filter((i) => i.risk === 'none').map((i) => i.key) };
+    return { scope: r.scope, risky: r.risky, total: r.items.length, items: r.items.filter((i) => i.risk !== 'none').map((i) => ({ key: i.key, title: i.title, url: i.url, risk: i.risk, flags: i.flags.map((f) => ({ kind: f.kind, headline: f.headline, refs: f.refs })) })), clear: r.items.filter((i) => i.risk === 'none').map((i) => i.key) };
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
 }
 

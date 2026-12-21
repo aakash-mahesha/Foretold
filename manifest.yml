@@ -51,8 +51,10 @@ modules:
       description: Earlier occurrences, how each was fixed and how soon it came back, open promises and the decisions involved. Live.
       config: true
 
-  # Portal deflection (item 8): known issues an agent published, on the customer portal's request form.
-  jiraServiceManagement:portalRequestCreatePropertyPanel:
+  # Portal deflection (item 8): known issues an agent published, on the customer portal.
+  # Under the portal title, so customers see it before they start filling in a form (a request-form panel would sit
+  # below the form's fields).
+  jiraServiceManagement:portalSubheader:
     - key: deja-vu-known-issues
       resource: portal
       resolver:

@@ -5,11 +5,17 @@
 // Pure: built from each item's match result plus the stored decision verdicts, so the eval can score it.
 
 import type { DebtItem, Hit, RelatedResult } from './match';
+import type { Ref } from './ref';
 
 export type FlagKind = 'incidents' | 'decision' | 'rejected' | 'debt';
 
 export interface PlanFlag {
   kind: FlagKind;
+  /** One line without references ("Touches what broke before: 3 incidents"). */
+  headline: string;
+  /** The issues and pages behind it, one per row. */
+  refs: Ref[];
+  /** The whole flag as one sentence (for plain-text outputs and the eval). */
   text: string;
   keys: string[];
   urls: string[];
@@ -67,6 +73,8 @@ export function flagsFor(res: RelatedResult, pmIncidents: Map<string, Hit[]>, ve
     const list = [...inc.values()].sort((a, b) => a.h.occurredAt.localeCompare(b.h.occurredAt));
     flags.push({
       kind: 'incidents',
+      headline: `Touches what broke before: ${list.length} incident${list.length === 1 ? '' : 's'}`,
+      refs: list.map((x) => ({ key: x.h.key, title: x.h.title, url: x.h.url, date: x.h.occurredAt.slice(0, 10), status: x.h.statusText ?? x.h.status, note: x.via ? (x.via.startsWith('a repeat') ? x.via : `from "${x.via}"`) : undefined })),
       text: `Touches what broke in ${list.map((x) => `${x.h.key} (${x.h.occurredAt.slice(0, 10)}${x.via ? `, ${x.via.startsWith('a repeat') ? x.via : `per "${x.via}"`}` : ''})`).join(', ')}.`,
       keys: list.map((x) => x.h.key), urls: list.map((x) => x.h.url),
     });
@@ -75,12 +83,12 @@ export function flagsFor(res: RelatedResult, pmIncidents: Map<string, Hit[]>, ve
   // 2. Decisions it builds on that need revisiting (their stated risk has come true).
   for (const d of res.background.filter((h) => DECISION.has(h.subkind ?? '') && /^\d+$/.test(h.key) && (h.score >= PLAN_TUNING.decision || (terms(h) && h.score >= PLAN_TUNING.decisionWithTerms)))) {
     const v = verdicts.get(d.key);
-    if (v && v.verdict !== 'quiet') flags.push({ kind: 'decision', text: `Builds on "${d.title}": ${v.headline}`, keys: [d.key], urls: [d.url] });
+    if (v && v.verdict !== 'quiet') flags.push({ kind: 'decision', headline: `Builds on a decision to revisit: ${v.headline}`, refs: [{ key: d.key, title: d.title, url: d.url, status: v.verdict === 'revisit' ? 'Revisit' : 'Watch' }], text: `Builds on "${d.title}": ${v.headline}`, keys: [d.key], urls: [d.url] });
   }
 
   // 3. Ideas already rejected: a rejected RFC it matches on substance, not just a shared service.
   for (const r of res.background.filter((h) => h.subkind === 'rfc' && /reject/i.test(h.statusText ?? '') && h.score >= PLAN_TUNING.rejected && strong(h))) {
-    flags.push({ kind: 'rejected', text: `Resembles "${r.title}", which was rejected. Read why before building it again.`, keys: [r.key], urls: [r.url] });
+    flags.push({ kind: 'rejected', headline: 'Resembles an idea that was rejected: read why before building it again', refs: [{ key: r.key, title: r.title, url: r.url, status: r.statusText }], text: `Resembles "${r.title}", which was rejected. Read why before building it again.`, keys: [r.key], urls: [r.url] });
   }
 
   // 4. Promises still open in this area, oldest first.
@@ -88,6 +96,8 @@ export function flagsFor(res: RelatedResult, pmIncidents: Map<string, Hit[]>, ve
   if (debt.length) {
     flags.push({
       kind: 'debt',
+      headline: `Promises still open in this area: ${debt.length}`,
+      refs: debt.map((d) => ({ key: d.key, title: d.title, url: d.url, status: d.statusText ?? d.status, note: `${d.assignee?.name ?? 'unassigned'}, open ${d.ageDays} days${d.overdueDays ? `, ${d.overdueDays} overdue` : ''}` })),
       text: `Open promises in this area: ${debt.map((d) => `${d.key} (${d.assignee?.name ?? 'unassigned'}, ${d.ageDays} days${d.overdueDays ? `, ${d.overdueDays} overdue` : ''})`).join(', ')}.`,
       keys: debt.map((d) => d.key), urls: debt.map((d) => d.url),
     });
