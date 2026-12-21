@@ -99,8 +99,10 @@ export async function prefillReview(review: Doc): Promise<'done' | 'skipped'> {
   const analysis = (await readAnalysis(incidentKey)) ?? (await analyse(incidentKey, { brief: false }));
   const pack = await packOf(analysis.result);
   // Promises of earlier occurrences that are done: shown too, so the review sees what was already delivered.
+  // Promises hang off each occurrence or off its review: look at both.
   const earlier = (await index.load(analysis.result.recurrence.items.map((h) => h.id))).map((s) => s.doc);
-  const promiseIds = [...new Set(earlier.flatMap((d) => d.links.filter((l) => l.rel === 'action').map((l) => l.target)))];
+  const reviews = (await index.load([...new Set(earlier.flatMap((d) => d.links.filter((l) => l.rel === 'review').map((l) => l.target)))])).map((s) => s.doc);
+  const promiseIds = [...new Set([...earlier, ...reviews].flatMap((d) => d.links.filter((l) => l.rel === 'action').map((l) => l.target)))];
   const closed = (await index.load(promiseIds)).filter((s) => s.doc.status === 'done').map((s) => ({ key: s.doc.key, title: s.doc.title }));
   const site = await jira.baseUrl();
   const body = sectionsToAdf(reviewSections(pack, closed), site, `Déjà Vu: the history of ${incidentKey} for this review. Every line links its source.`);

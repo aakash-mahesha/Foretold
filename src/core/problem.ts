@@ -92,7 +92,7 @@ export function problemDraft(pack: EvidencePack): ProblemDraft {
     heading: 'Incidents',
     lines: [...occ.map((o) => `${o.key} (${o.date}) ${o.title}${o.cameBackAfterDays !== undefined ? `: came back after ${o.cameBackAfterDays} days` : ''}`), `${pack.subject.key} (${pack.subject.date}) ${pack.subject.title}: current`],
   });
-  const fixes = occ.filter((o) => o.howFixed).map((o) => `${o.key}: ${clip(o.howFixed!, 220)}${fixKind(o.howFixed) === 'stopgap' ? ' (stop-gap)' : ''}`);
+  const fixes = occ.filter((o) => o.howFixed).map((o) => `${o.key}: ${clip(o.howFixed!, 220).replace(/[.;\s]+$/, '')}${fixKind(o.howFixed) === 'stopgap' ? ' (stop-gap)' : ''}`);
   if (fixes.length) sections.push({ heading: 'How each occurrence was fixed (workarounds so far)', lines: fixes });
   if (pack.fixDidNotStick.length) sections.push({ heading: 'Why the fixes did not stick', lines: pack.fixDidNotStick.map((s) => s.text) });
   if (pack.postmortems.length) sections.push({ heading: 'Postmortems', lines: pack.postmortems.slice(0, 3).map((x) => x.title) });
@@ -162,7 +162,7 @@ export function reviewSections(pack: EvidencePack, closedPromises: { key: string
   } else {
     out.push({ heading: 'This has happened before', lines: [
       `${pack.subject.key} is occurrence ${p.occurrence}, first seen ${p.firstSeen ?? '—'} (${p.trend}).`,
-      ...pack.occurrences.map((o) => `${o.key} (${o.date}): ${o.howFixed ? clip(o.howFixed, 200) : 'no fix recorded'}${o.cameBackAfterDays !== undefined ? `; came back after ${o.cameBackAfterDays} days` : ''}`),
+      ...pack.occurrences.map((o) => `${o.key} (${o.date}): ${o.howFixed ? clip(o.howFixed, 200).replace(/[.;\s]+$/, '') : 'no fix recorded'}${o.cameBackAfterDays !== undefined ? `; came back after ${o.cameBackAfterDays} days` : ''}`),
     ] });
   }
   if (pack.openPromises.length || closedPromises.length) {

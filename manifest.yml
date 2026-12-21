@@ -60,6 +60,39 @@ modules:
       render: native
       title: Known issues
 
+  # Sprint and backlog memory (item 5): "before you start" from a sprint's or the backlog's menu.
+  jira:sprintAction:
+    - key: deja-vu-sprint-check
+      resource: plan
+      resolver:
+        function: resolver
+      render: native
+      title: "Déjà Vu: before you start"
+  jira:backlogAction:
+    - key: deja-vu-backlog-check
+      resource: plan
+      resolver:
+        function: resolver
+      render: native
+      title: "Déjà Vu: before you start"
+
+  # Workflow guardrails (item 6). An admin adds them to a workflow in the workflow editor.
+  jira:workflowValidator:
+    - key: deja-vu-repeat-needs-followup
+      name: "Déjà Vu: a repeat needs a follow-up"
+      description: Resolving an incident that is a repeat of an earlier one requires a linked follow-up (action item, Problem or fix ticket).
+      function: guard-validate-fn
+  jira:workflowCondition:
+    - key: deja-vu-promise-still-needed
+      name: "Déjà Vu: promise still needed"
+      description: Hides this transition (for example "Won't do") on a postmortem action item whose problem came back while it was open.
+      expression: "issue.properties['deja-vu-guard'] == null || issue.properties['deja-vu-guard'].repeating != true"
+  jira:workflowPostFunction:
+    - key: deja-vu-resolve-note
+      name: "Déjà Vu: follow-up note on resolve"
+      description: When a repeat incident is resolved, comments the promises still open and the drafted follow-up ticket.
+      function: guard-note-fn
+
   jira:adminPage:
     - key: deja-vu-admin
       resource: admin
@@ -78,6 +111,7 @@ modules:
         - What should we do about this now?
         - What's in triage today?
         - Which decisions need revisiting?
+        - What is risky in our backlog?
       actions:
         - get-evidence
         - find-related
@@ -88,6 +122,7 @@ modules:
         - get-triage
         - get-decisions
         - propose-problem
+        - check-plan
 
   rovo:mcp:
     - key: deja-vu-mcp
@@ -195,6 +230,22 @@ modules:
           type: string
           required: false
           description: Numeric id of a decision page (ADR, RFC, design). Leave empty for the page being viewed, or for all decisions.
+    - key: check-plan
+      name: Check planned work
+      function: check-plan-fn
+      actionVerb: GET
+      description: Before a sprint - which planned items touch areas that broke before, build on decisions to revisit, resemble rejected ideas, or have open promises.
+      inputs:
+        issueKeys:
+          title: Issue keys
+          type: string
+          required: false
+          description: Comma-separated keys of the planned items. Leave empty for the open backlog.
+        sprintId:
+          title: Sprint id
+          type: string
+          required: false
+          description: Numeric id of a sprint. Leave empty for the backlog.
     - key: propose-problem
       name: Propose a Problem record
       function: propose-problem-fn
@@ -310,12 +361,18 @@ modules:
       handler: index.getTriageAction
     - key: get-decisions-fn
       handler: index.getDecisionsAction
+    - key: check-plan-fn
+      handler: index.checkPlanAction
     - key: propose-problem-fn
       handler: index.proposeProblemAction
     - key: respond-to-triage-fn
       handler: index.respondToTriageAction
     - key: escalate-fn
       handler: index.escalateAction
+    - key: guard-validate-fn
+      handler: index.validateRepeatResolve
+    - key: guard-note-fn
+      handler: index.noteRepeatResolve
     - key: glance-status-fn
       handler: index.glanceStatus
     - key: index-worker-fn
@@ -341,6 +398,8 @@ resources:
     path: src/frontend/history.tsx
   - key: portal
     path: src/frontend/portal.tsx
+  - key: plan
+    path: src/frontend/plan.tsx
   - key: agent-prompt
     path: src/agent
 
