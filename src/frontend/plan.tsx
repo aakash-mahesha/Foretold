@@ -3,9 +3,10 @@
 
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  BarChart, Box, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Text, useProductContext, xcss,
+  BarChart, Box, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, useProductContext, xcss,
 } from '@forge/react';
 import { call } from './call';
+import { RefList } from './refs';
 import type { PlanReport } from '../core/plan';
 
 const card = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'radius.medium', padding: 'space.150' });
@@ -43,7 +44,10 @@ const App = () => {
               {i.status ? <Lozenge>{i.status}</Lozenge> : null}
             </Inline>
             {i.flags.map((f) => (
-              <Text key={f.kind + f.text} size="small">{`• ${f.text}`}</Text>
+              <Stack key={f.kind + f.headline} space="space.075">
+                <Text size="small"><Strong>{f.headline}</Strong></Text>
+                <RefList refs={f.refs} max={5} />
+              </Stack>
             ))}
           </Stack>
         </Box>
