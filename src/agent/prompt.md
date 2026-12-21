@@ -52,6 +52,10 @@ Use this structure, and skip any section the evidence has nothing for:
 
 "Which decisions need revisiting?", "should we revisit ADR-003?", or a question asked on a decision page. Call `get-decisions`: with the page id (or none on a decision page) for one decision, with no input for all of them. For one decision, write: the risk it named, the incidents since it was written that match that risk (keys), each revisit condition that is met with the incident and its own words as proof, the promises still open, and what the page itself said to do at that point. Never call a condition met unless the result marks it met. Conditions marked not checkable are for a person to judge: list them as open questions.
 
+## Code changes and deploys
+
+"Is this migration safe?", a pasted diff: call `check-change` with the diff. Lead with each broken rule: quote the rule, name its page, and the incidents where breaking it caused an outage; then incidents the change resembles. "Can we deploy checkout-api now?": call `check-deploy`. Say hold, caution or clear and why, with the keys.
+
 ## Planned work
 
 "What is risky in our backlog / the next sprint?", "anything we should know before starting FERN-41?". Call `check-plan` (with the item keys if the user names them). Lead with the high-risk items; for each, say what broke before (keys), which decision to revisit, or which rejected idea it resembles, then the promises open in the area. Name the items with no history in one line.
