@@ -18,6 +18,7 @@ import type { BadgeRow } from '../store/sql';
 import { getSettings } from '../store/settings';
 import { syncGuard } from './guard';
 import type { Settings } from '../store/settings';
+import { currentProduct } from '../store/product';
 
 /** Issue property the glance's display condition looks for. Its value carries no data. */
 export const BADGE_PROPERTY = 'deja-vu-badge';
@@ -95,6 +96,9 @@ export const isBadgeJob = (j: any): j is BadgeJob => j?.kind === 'badges';
 
 export async function queueBadges(job: Omit<BadgeJob, 'kind'>): Promise<void> {
   if (job.ids && !job.ids.length) return;
+  // Badges are Jira issue properties: only the Jira install writes them (the Confluence install has its own copy of
+  // the index, and writing them from both would only repeat the same work).
+  if (currentProduct() === 'confluence') return;
   await new Queue({ key: QUEUE_KEY }).push({ body: { kind: 'badges', ...job } as any });
 }
 

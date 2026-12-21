@@ -20,6 +20,7 @@ import { storeRules } from './change';
 import { analyseReproposal } from './reproposal';
 import { onceAtATime } from '../store/lock';
 import { analyseMeeting } from './meetings';
+import { isMeetingNotes } from '../core/meetings';
 import { analyseRunbook, refreshRunbooksCitedBy, storeRenames } from './runbook';
 
 const PREFIX = 'decision:';
@@ -108,9 +109,15 @@ export async function queueDecisions(): Promise<void> {
   await new Queue({ key: QUEUE_KEY }).push({ body: { type: 'decisions' } as any });
 }
 
+/** Meeting-notes pages (plain pages by kind, recognised by label or title): their task check reads the tickets. */
+async function meetingNoteIds(): Promise<string[]> {
+  const ids = await index.idsOfKind('page', 'conf:');
+  return ids.length ? (await index.load(ids)).filter((s) => isMeetingNotes(s.doc)).map((s) => s.doc.id) : [];
+}
+
 export async function runDecisionJob(job: DecisionJob): Promise<void> {
   const started = Date.now();
-  const ids = job.ids ?? [...await index.idsOfKind('design', 'conf:'), ...await index.idsOfKind('runbook', 'conf:')].map((id) => id.replace(/^conf:/, ''));
+  const ids = job.ids ?? [...await index.idsOfKind('design', 'conf:'), ...await index.idsOfKind('runbook', 'conf:'), ...await meetingNoteIds()].map((id) => id.replace(/^conf:/, ''));
   for (let i = 0; i < ids.length; i++) {
     if (Date.now() - started > 600_000) { await new Queue({ key: QUEUE_KEY }).push({ body: { type: 'decisions', ids: ids.slice(i) } as any }); return; }
     await analyseDecision(ids[i]).catch((e) => console.warn(`deja-vu: decision ${ids[i]} failed`, e));

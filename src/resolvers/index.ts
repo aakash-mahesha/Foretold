@@ -9,6 +9,7 @@ import { DEFAULT_MONTHLY_CALLS, getUsage } from '../services/llm';
 import { getSettings, getStatus, saveSettings, validateSettings } from '../store/settings';
 import type { Settings } from '../store/settings';
 import { PAUSED_MESSAGE, adminPaused, pauseState, setPaused } from '../store/pause';
+import { productOfContext } from '../store/product';
 import { usageInMonth, usageOn } from '../store/usage';
 import { SqlIndex, audit, recentAudit } from '../store/sql';
 import { ensureIndexed, startCrawl } from '../ingest/indexer';
@@ -338,10 +339,11 @@ resolver.define('getBoard', async () => {
 
 // ---------- admin page ----------
 
-resolver.define('adminStatus', async () => {
+resolver.define('adminStatus', async ({ context }) => {
   const [settings, status, kinds, auditRows, llmUsage, ageing, duplicateWarning] = await Promise.all([getSettings(), getStatus(), index.countsByKind().catch(() => ({})), recentAudit(10).catch(() => []), getUsage().catch(() => undefined), lastAgeingRun().catch(() => undefined), duplicateWarningState().catch(() => undefined)]);
   const [pause, usageToday, usageMonth] = await Promise.all([pauseState(true), usageOn(), usageInMonth().catch(() => undefined)]);
   return {
+    product: productOfContext(context),
     settings, status, kinds, audit: auditRows, badgeEnabled: settings.badgeEnabled !== false, ageing, duplicateWarning: duplicateWarning ?? null,
     cost: { pause, today: usageToday, month: usageMonth?.total, days: usageMonth?.days.slice(0, 7) ?? [] },
     llm: { enabled: settings.llmEnabled !== false, cap: settings.llmMonthlyCalls ?? DEFAULT_MONTHLY_CALLS, usage: llmUsage },
@@ -385,9 +387,21 @@ resolver.define('checkPromiseAgeingNow', async () => {
   return { ok: true, ageing: await lastAgeingRun() };
 });
 
-/** Cost guardrails: pause or resume all of Déjà Vu (the kill switch). Jira admins only; audited. */
+/**
+ * Who may use the admin page's switches. In Jira: a Jira administrator (checked). In Confluence: the call must come
+ * from the Confluence admin page (confluence:globalSettings), which Confluence shows only to its administrators; the
+ * module type is set by Forge, not by the browser. Any other module is refused.
+ */
+async function isAdminHere(context: any): Promise<boolean> {
+  const type = String(context?.extension?.type ?? '');
+  if (type === 'confluence:globalSettings') return true;
+  if (type.startsWith('confluence:')) return false;
+  return jira.isJiraAdmin().catch(() => false);
+}
+
+/** Cost guardrails: pause or resume Déjà Vu in this install (Jira and Confluence each have their own). Admins only; audited. */
 resolver.define('setPaused', async ({ payload, context }) => {
-  if (!(await jira.isJiraAdmin().catch(() => false))) return { error: 'Only a Jira administrator can pause or resume Déjà Vu.' };
+  if (!(await isAdminHere(context))) return { error: 'Only an administrator can pause or resume Déjà Vu.' };
   const paused = payload?.paused === true;
   const state = await setPaused(paused, accountOf(context));
   await audit(accountOf(context), paused ? 'pause' : 'resume', 'deja-vu', {}).catch(() => undefined);
@@ -403,7 +417,10 @@ resolver.define('useDemoSettings', async () => {
 });
 
 resolver.define('indexNow', async ({ payload }) => {
-  if (await adminPaused()) return { error: PAUSED_MESSAGE };
+  const pause = await pauseState(true);
+  if (pause.paused && pause.reason === 'admin') return { error: PAUSED_MESSAGE };
+  // The queue worker would skip the job and leave "running" behind, blocking new runs: refuse up front instead.
+  if (pause.paused) return { error: `Background work is paused until ${(pause.until ?? '').slice(0, 16).replace('T', ' ')} UTC: today's SQL write budget (${pause.budget}) is used up. Raise "sqlDailyWriteBudget" in the settings first.` };
   const started = await startCrawl(payload?.mode === 'recent' ? 'recent' : 'full');
   return started ? { ok: true } : { error: 'Indexing is already running.' };
 });
