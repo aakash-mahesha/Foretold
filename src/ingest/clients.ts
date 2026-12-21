@@ -66,6 +66,37 @@ export const jira = {
     }), `link ${fromKey} to ${toKey}`);
   },
 
+  /** Typed link: `outwardKey` <outward verb> `inwardKey`, e.g. Problem/Incident: the Problem "causes" the incident. */
+  async linkTyped(typeName: string, outwardKey: string, inwardKey: string, who: Who = 'user'): Promise<void> {
+    const res = await client(who).requestJira(route`/rest/api/3/issueLink`, {
+      method: 'POST', headers: JSON_HEADERS,
+      body: JSON.stringify({ type: { name: typeName }, outwardIssue: { key: outwardKey }, inwardIssue: { key: inwardKey } }),
+    });
+    if (!res.ok) throw new Error(`link ${outwardKey} ${typeName} ${inwardKey} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  },
+
+  /** The site's link type whose name matches (e.g. /problem/i -> "Problem/Incident"). */
+  async linkTypeName(match: RegExp): Promise<string | undefined> {
+    const r = await json(await api.asApp().requestJira(route`/rest/api/3/issueLinkType`, { headers: { Accept: 'application/json' } }), 'link types');
+    return (r.issueLinkTypes ?? []).find((t: any) => match.test(t.name))?.name;
+  },
+
+  /** Issue type id by name in a project (e.g. "Problem" in OPS), or undefined when the project has none. */
+  async issueTypeId(projectKey: string, match: RegExp): Promise<string | undefined> {
+    const p = await json(await api.asApp().requestJira(route`/rest/api/3/project/${projectKey}`, { headers: { Accept: 'application/json' } }), `project ${projectKey}`);
+    return (p.issueTypes ?? []).find((t: any) => match.test(t.name))?.id;
+  },
+
+  async editLabels(key: string, add: string[], remove: string[], who: Who = 'user'): Promise<void> {
+    const labels = [...add.map((l) => ({ add: l })), ...remove.map((l) => ({ remove: l }))];
+    const res = await client(who).requestJira(route`/rest/api/3/issue/${key}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ update: { labels } }) });
+    if (!res.ok) throw new Error(`labels on ${key} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  },
+
+  async createIssue(fields: Record<string, unknown>, who: Who = 'user'): Promise<{ key: string; id: string }> {
+    return json(await client(who).requestJira(route`/rest/api/3/issue`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ fields }) }), 'create issue');
+  },
+
   /** Issue entity property, written as the app. Holds no data beyond a version: the glance's display condition only checks it exists. */
   async setProperty(key: string, property: string, value: unknown): Promise<void> {
     // Jira answers 200/201 with an empty body here, so the response is checked, not parsed.
