@@ -86,5 +86,81 @@
       "verdict": "ok",
       "brokenBefore": []
     }
-  ]
+  ],
+  "meetings": {
+    "note": "Item 19: open action items (tasks) on meeting-notes pages and the existing ticket each one already is. want: the seed id of that ticket, or null when it is genuinely new work (then nothing may be suggested as the same work). Written before the matcher, frozen. Completed tasks are not checked. 'near' names tickets that look related but are NOT the same work (hard negatives).",
+    "pages": {
+      "mtg-checkout-1118": [
+        {
+          "task": "Ada: get a connection pooler in front of the main Postgres",
+          "want": "c1-ai-pgbouncer"
+        },
+        {
+          "task": "Jennifer: give baskets their own Redis instance",
+          "want": "c2-ai-split"
+        },
+        {
+          "task": "Mitch: write down in the checkout errors runbook",
+          "want": "c1-ai-runbook"
+        },
+        {
+          "task": "Alana: send the support team the link",
+          "want": null,
+          "near": [
+            "tk-black-friday"
+          ]
+        }
+      ],
+      "mtg-platform-1125": [
+        {
+          "task": "Emma: make sure nothing can write to the catalog cache without an expiry",
+          "want": "c2-ai-ttl",
+          "done": true
+        },
+        {
+          "task": "Mitch: page us a month before any TLS certificate runs out",
+          "want": "c9-ai-alert"
+        },
+        {
+          "task": "Jennifer: block merges when a migration would lock a large table",
+          "want": "c6-ai-linter"
+        },
+        {
+          "task": "Jennifer: move the staging node pool",
+          "want": null,
+          "near": [
+            "st-k8s-migration"
+          ]
+        },
+        {
+          "task": "Max: delete the leftover dashboards and alerts",
+          "want": null,
+          "near": [
+            "st-rename-pipeline"
+          ]
+        }
+      ],
+      "mtg-orders-1209": [
+        {
+          "task": "Max: take the shipping-label HTTP call out of the Kafka consumer loop",
+          "want": "c3-ai-async"
+        },
+        {
+          "task": "Cassi: stop customers receiving the order confirmation email twice",
+          "want": "c3-ai-dedupe"
+        },
+        {
+          "task": "Ada: ignore any PayRail webhook whose event id",
+          "want": "c4-ai-dedupe"
+        },
+        {
+          "task": "Max: write a handover page for the returns flow",
+          "want": null,
+          "near": [
+            "st-ownership-notifications"
+          ]
+        }
+      ]
+    }
+  }
 }

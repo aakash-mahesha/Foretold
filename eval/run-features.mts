@@ -24,6 +24,8 @@ import { emptyContent } from '../src/core/content';
 import { aggregate, problemsOf, promiseFactsOf } from '../src/core/insights';
 import { agedPromises, planAgeingAlerts } from '../src/core/ageing';
 import { basisOf, decide, isProposal, parseJudgement, readRejection, shortlist } from '../src/core/reproposal';
+import { isMeetingNotes, parseChoices, shortlistFor, tasksIn, verdictFor } from '../src/core/meetings';
+import { findEntities } from '../src/core/doc';
 import { fixesOf, harmsFrom, headline as runbookHeadline, namesUsed, renamesIn, shownFixes, staleNames } from '../src/core/runbook';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -287,6 +289,38 @@ for (const [seedId, want] of Object.entries(RB_WANT)) {
 const renameFacts = [...new Set(renames.map((r) => `${r.from}->${r.to}`))];
 if (rb.rows.length || VERBOSE) console.log(`runbook health: ${rb.right}/${rb.total}; renames ${renameFacts.join(', ') || '-'}\n  ${rb.rows.join('\n  ')}`);
 
+// ---------- item 19: meeting notes to existing work ----------
+// Answer key: seed/feature-labels.json "meetings" (frozen before the matcher was written). The judge (Forge LLM) is
+// not run offline. Scored here: tasks read from the pages, the shortlist (is the right ticket among those the judge
+// is shown), and the no-AI fallback ("possibly", which must be right when shown and silent on new work).
+const pagesById = new Map<string, any>(data.pages.map((p: any) => [String(p.id), p]));
+const mt = { tasks: 0, tasksWant: 0, tracked: 0, inShortlist: 0, top1: 0, softShown: 0, softRight: 0, softOnNew: [] as string[], otherPages: [] as string[], rows: [] as string[] };
+const meetingPageIds = new Set(Object.keys(labels.meetings.pages).map((sid) => pageOf(sid)));
+for (const [sid, want] of Object.entries<any[]>(labels.meetings.pages)) {
+  const pid = pageOf(sid); const raw = pid ? pagesById.get(pid) : undefined; const m = pid ? byId.get(`conf:${pid}`) : undefined;
+  if (!raw || !m || !isMeetingNotes(m.doc)) { mt.rows.push(`${sid}: page missing or not detected`); mt.tasksWant += want.length; continue; }
+  const tasks = tasksIn(raw.body.storage.value);
+  mt.tasks += tasks.length; mt.tasksWant += want.length;
+  for (const w of want) {
+    const t = tasks.find((x) => `${x.owner}: ${x.text}`.startsWith(w.task));
+    if (!t) { mt.rows.push(`${sid}: task not read: ${w.task}`); continue; }
+    const c = emptyContent(); c.text = t.text;
+    const doc: Mapped['doc'] = { id: `text:task:${t.id}`, source: 'jira', key: 'task', title: t.text, url: '', kind: 'work', status: 'open', container: '', labels: [], services: findEntities(t.text, cfg, 'service'), resources: findEntities(t.text, cfg, 'resource'), occurredAt: NOW, createdAt: NOW, links: [], mentions: [] };
+    const res = await findRelated({ doc, f: extractFeatures(doc, c) }, index, { asOf: NOW, now: NOW, limit: 40 });
+    const sl = shortlistFor([...res.debt, ...res.related, ...res.background, ...res.recurrence.items]);
+    const wantKey = w.want ? keyOf(w.want) : null;
+    const soft = verdictFor(sl, undefined, false);
+    if (wantKey) { mt.tracked++; if (sl.some((h) => h.key === wantKey)) mt.inShortlist++; if (sl[0]?.key === wantKey) mt.top1++; }
+    if (soft.verdict === 'possible') { mt.softShown++; if (soft.key === wantKey) mt.softRight++; else if (!wantKey) mt.softOnNew.push(`${t.text.slice(0, 40)} -> ${soft.key}`); }
+    if (VERBOSE || (wantKey && !sl.some((h) => h.key === wantKey))) mt.rows.push(`${wantKey ?? 'NEW'} | shortlist ${sl.map((h) => `${h.key}:${h.score.toFixed(2)}`).join(' ') || '-'} | soft ${soft.verdict}${soft.key ? ` ${soft.key}` : ''} | ${t.text.slice(0, 50)}`);
+  }
+}
+// No other page is read as meeting notes with open tasks (the space home page has Confluence's placeholder tasks).
+for (const p of data.pages) { const m = byId.get(`conf:${p.id}`); if (m && !meetingPageIds.has(String(p.id)) && isMeetingNotes(m.doc) && tasksIn(p.body.storage.value).length) mt.otherPages.push(m.doc.title); }
+const choicesOk = JSON.stringify(parseChoices('{"matches":[{"task":1,"key":"FERN-1","confidence":"high"},{"task":2,"key":"FERN-9","confidence":"high"},{"task":7,"key":null}]}', [['FERN-1'], ['FERN-2']])) === JSON.stringify([{ task: 0, key: 'FERN-1', confidence: 'high' }, { task: 1, key: null, confidence: 'high' }])
+  && parseChoices('nope', [[]]) === undefined && verdictFor([], { task: 0, key: 'X', confidence: 'low' }, true).verdict === 'new';
+if (mt.rows.length || mt.softOnNew.length || mt.otherPages.length || !choicesOk || VERBOSE) console.log(`meeting notes: tasks ${mt.tasks}/${mt.tasksWant}, right ticket in shortlist ${mt.inShortlist}/${mt.tracked} (first ${mt.top1}), soft fallback shown ${mt.softShown} right ${mt.softRight}, soft on new work: ${mt.softOnNew.join('; ') || '-'}, other pages: ${mt.otherPages.join(', ') || '-'}, parse ${choicesOk ? 'ok' : 'BROKEN'}\n  ${mt.rows.join('\n  ')}`);
+
 // ---------- items 25/26: change checks ----------
 const rules = [...byId.values()].filter((m) => m.doc.source === 'confluence').flatMap((m) => extractRules(m));
 const incidentTexts = [...byId.values()].filter((m) => m.doc.kind === 'incident').map((m) => ({ key: m.doc.key, title: m.doc.title, url: m.doc.url, date: m.doc.occurredAt.slice(0, 10), text: m.content.text }));
@@ -322,6 +356,14 @@ const summary: Record<string, number> = {
   reproposalJudgeParseOk: judgeParseOk ? 1 : 0,
   runbookHealthAccuracy: +(rb.right / Math.max(rb.total, 1)).toFixed(3),
   runbookRenameFacts: renameFacts.length,
+  meetingTasksRead: +(mt.tasks / Math.max(mt.tasksWant, 1)).toFixed(3),
+  meetingShortlistRecall: +(mt.inShortlist / Math.max(mt.tracked, 1)).toFixed(3),
+  meetingTop1: +(mt.top1 / Math.max(mt.tracked, 1)).toFixed(3),
+  meetingSoftPrecision: +(mt.softRight / Math.max(mt.softShown, 1)).toFixed(3),
+  meetingSoftShown: mt.softShown,
+  meetingSoftOnNewWork: mt.softOnNew.length,
+  meetingOtherPages: mt.otherPages.length,
+  meetingJudgeParseOk: choicesOk ? 1 : 0,
   changeVerdictAccuracy: +(chg.right / Math.max(chg.total, 1)).toFixed(3),
   changeProofRecall: +(chg.provenRight / Math.max(chg.provenTotal, 1)).toFixed(3),
   changeRules: rules.length,
