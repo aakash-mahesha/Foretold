@@ -1,0 +1,87 @@
+// Offline evaluation of the features built on top of matching (roadmap phases 3 and later), against
+// seed/feature-labels.json. Reads the site snapshot that `npm run eval` cached in eval/.cache.json, maps it with
+// the same src/core code the app uses, and writes eval/feature-results.json for eval/check-scores.mjs.
+//
+//   node --import ./eval/ts-resolve.mjs eval/run-features.mts [--verbose]
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { mapConfluencePage, mapJiraIssue } from '../src/core/doc';
+import type { Mapped, MatchConfig } from '../src/core/doc';
+import { extractFeatures } from '../src/core/features';
+import { MemoryIndex } from '../src/core/index-mem';
+import { buildDecisionHealth, citingIncidents, isDecision, matchRisk, riskIncidents } from '../src/core/revisit';
+import type { IncidentText } from '../src/core/revisit';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const VERBOSE = process.argv.includes('--verbose');
+const CACHE = path.join(ROOT, 'eval', '.cache.json');
+if (!fs.existsSync(CACHE)) { console.error('eval/.cache.json not found. Run `npm run eval` first.'); process.exit(1); }
+
+const data = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
+const settings = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'settings.json'), 'utf8'));
+const truth = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'ground-truth.json'), 'utf8'));
+const labels = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'feature-labels.json'), 'utf8'));
+const state = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', '.state.json'), 'utf8'));
+const SITE = (process.env.ATL_SITE ?? 'https://example.atlassian.net').replace(/\/$/, '');
+// Fixed "now" so scores do not drift with the calendar (the corpus ends in December 2026).
+const NOW = '2026-12-20T00:00:00.000Z';
+
+const cfg: MatchConfig = { entities: settings.entities, occurredField: data.occurredField, resolvedField: data.resolvedField, peopleNames: data.peopleNames };
+const index = new MemoryIndex();
+const byId = new Map<string, Mapped>();
+for (const i of data.issues) { const m = mapJiraIssue(i, SITE, cfg); index.upsert(m.doc, extractFeatures(m.doc, m.content)); byId.set(m.doc.id, m); }
+for (const p of data.pages) { const m = mapConfluencePage(p, SITE, cfg); index.upsert(m.doc, extractFeatures(m.doc, m.content)); byId.set(m.doc.id, m); }
+
+const keyOf = (seedId: string) => state.items[seedId]?.key as string | undefined;
+const pageOf = (seedId: string) => state.items[seedId]?.pageId as string | undefined;
+const clusterKeys = (c: string): Set<string> => new Set((truth.clusters[c] ?? []).map((x: any) => x.ref as string));
+const textOf = (id: string): IncidentText | undefined => {
+  const m = byId.get(id);
+  return m ? { key: m.doc.key, url: m.doc.url, date: m.doc.occurredAt.slice(0, 10), services: m.doc.services, text: m.content.text } : undefined;
+};
+
+// ---------- item 15: decision revisit ----------
+
+const dec = { verdictRight: 0, verdictTotal: 0, condRight: 0, condTotal: 0, tp: 0, fp: 0, fn: 0, forbidden: 0 };
+const decRows: string[] = [];
+for (const [seedId, want] of Object.entries<any>(labels.decisions)) {
+  const pageId = pageOf(seedId);
+  const m = pageId ? byId.get(`conf:${pageId}`) : undefined;
+  if (!m || !isDecision(m.doc)) { decRows.push(`${seedId}: page not found or not a decision`); dec.verdictTotal++; continue; }
+  const res = await matchRisk(m, index, NOW);
+  const cited = await citingIncidents(m.doc.id, m.doc.occurredAt, index);
+  const ids = [...(res ? riskIncidents(res, m.doc.occurredAt).map((h) => h.id) : []), ...cited.map((c) => c.s.doc.id)];
+  const h = buildDecisionHealth(m, res, ids.map(textOf).filter((x): x is IncidentText => !!x), cfg, NOW, cited);
+
+  const verdictOk = want.verdict === 'not-revisit' ? h.verdict !== 'revisit' : h.verdict === want.verdict;
+  dec.verdictTotal++; if (verdictOk) dec.verdictRight++;
+  if (typeof want.conditionMet === 'boolean') { dec.condTotal++; if (h.conditions.some((c) => c.met) === want.conditionMet) dec.condRight++; }
+
+  // Incidents: those after the page in the labelled clusters are expected; incidents from other clusters count as
+  // extras only when they are in a planted cluster (one-offs may legitimately cite a page). "never" clusters must not appear.
+  const got = new Set(h.incidents.map((i) => i.key));
+  const expected = new Set<string>();
+  for (const c of want.clusters) for (const k of clusterKeys(c)) { const d = [...byId.values()].find((x) => x.doc.key === k); if (d && d.doc.occurredAt > m.doc.occurredAt) expected.add(k); }
+  const planted = new Set(Object.keys(truth.clusters).flatMap((c) => [...clusterKeys(c)]));
+  const extra = [...got].filter((k) => !expected.has(k) && planted.has(k));
+  const missed = [...expected].filter((k) => !got.has(k));
+  const forbidden = [...got].filter((k) => want.never.some((c: string) => clusterKeys(c).has(k)));
+  dec.tp += [...expected].filter((k) => got.has(k)).length; dec.fp += extra.length; dec.fn += missed.length; dec.forbidden += forbidden.length;
+  if (!verdictOk || missed.length || extra.length || forbidden.length || VERBOSE) {
+    decRows.push(`${seedId.padEnd(22)} ${h.verdict.padEnd(8)} want ${want.verdict.padEnd(12)} got ${[...got].join(',') || '-'}${missed.length ? ` miss:${missed.join(',')}` : ''}${extra.length ? ` extra:${extra.join(',')}` : ''}${forbidden.length ? ` FORBIDDEN:${forbidden.join(',')}` : ''}`);
+  }
+  if (VERBOSE) console.log(`${seedId}: ${h.headline}\n  ${h.conditions.map((c) => `${c.met ? 'MET' : '-'} ${c.text}${c.evidence ? ` <- ${c.evidence.key}` : ''}`).join('\n  ')}`);
+}
+
+const summary: Record<string, number> = {
+  decisionVerdictAccuracy: +(dec.verdictRight / Math.max(dec.verdictTotal, 1)).toFixed(3),
+  decisionConditionAccuracy: +(dec.condRight / Math.max(dec.condTotal, 1)).toFixed(3),
+  decisionIncidentPrecision: +(dec.tp / Math.max(dec.tp + dec.fp, 1)).toFixed(3),
+  decisionIncidentRecall: +(dec.tp / Math.max(dec.tp + dec.fn, 1)).toFixed(3),
+  decisionForbiddenIncidents: dec.forbidden,
+};
+
+if (decRows.length) { console.log('decisions: problems'); for (const r of decRows) console.log(`  ${r}`); }
+console.log(JSON.stringify(summary, null, 2));
+fs.writeFileSync(path.join(ROOT, 'eval', 'feature-results.json'), JSON.stringify({ ranAt: new Date().toISOString(), summary }, null, 2) + '\n');

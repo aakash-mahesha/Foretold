@@ -8,6 +8,9 @@ import { buildEvidence } from '../core/evidence';
 import { respond } from '../services/cases';
 import { caseForViewer, triageBoard } from '../services/triage';
 import { escalate, fixDidNotStick, followupDebt, linkAsRelated, related } from '../services/related';
+import { decisionForViewer, listDecisions } from '../services/decisions';
+import { forViewer } from '../core/revisit';
+import { jira } from '../ingest/clients';
 
 interface ActionPayload {
   context?: { jira?: { issueKey?: string }; confluence?: { contentId?: string } };
@@ -148,4 +151,27 @@ export async function getTriageAction(payload: ActionPayload) {
       estimate: `${b.hoursSaved} meeting hours saved (${b.settled} cases settled without a meeting x ${b.minutesPerCase} minutes, an assumption)`,
     };
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
+}
+
+/**
+ * Living decisions. With a page (or the page being viewed): that decision's health - incidents since it was written
+ * that match its stated risk, revisit conditions met (with the incident's own words), open promises.
+ * Without one: every decision that needs revisiting or watching, most incidents first.
+ */
+export async function getDecisionsAction(payload: ActionPayload) {
+  const pageId = str(payload.pageId) ?? payload.context?.confluence?.contentId;
+  try {
+    if (pageId) {
+      const h = await decisionForViewer(String(pageId));
+      return h ?? { note: 'This page is not a decision page (ADR, RFC, design or guide), so Déjà Vu does not track it as a decision.' };
+    }
+    const all = await listDecisions();
+    const visible = await jira.visibleKeys([...new Set(all.flatMap((d) => [...d.incidents.map((i) => i.key), ...d.openPromises.map((p) => p.key)]))]);
+    const list = all.map((d) => forViewer(d, visible)).filter((d) => d.verdict !== 'quiet')
+      .sort((a, b) => (a.verdict === b.verdict ? b.incidents.length - a.incidents.length : a.verdict === 'revisit' ? -1 : 1))
+      .map((d) => ({ page: d.page, verdict: d.verdict, headline: d.headline, conditionsMet: d.conditions.filter((c) => c.met), incidents: d.incidents.map((i) => i.key), openPromises: d.openPromises }));
+    return { decisions: list, quiet: all.length - list.length, note: 'Decisions are checked when the page or a matching incident changes.' };
+  } catch (e: any) {
+    return { error: String(e?.message ?? e) };
+  }
 }

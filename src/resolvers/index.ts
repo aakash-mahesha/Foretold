@@ -11,6 +11,8 @@ import type { Settings } from '../store/settings';
 import { SqlIndex, recentAudit } from '../store/sql';
 import { ensureIndexed, startCrawl } from '../ingest/indexer';
 import demoSettings from '../../seed/settings.json';
+import { decisionForViewer } from '../services/decisions';
+import { problemHistory } from '../services/history';
 
 const resolver = new Resolver();
 const index = new SqlIndex();
@@ -113,6 +115,26 @@ resolver.define('getBadgeDetail', async ({ context }) => {
   if (!key) return { error: 'No issue in context.' };
   try { return { detail: await badgeDetail(key) }; }
   catch (e: any) { console.error('getBadgeDetail failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+// ---------- Confluence: decision banner and the history macro ----------
+
+const pageIdOf = (context: any): string | undefined => context?.extension?.content?.id ? String(context.extension.content.id) : undefined;
+
+/** Page banner: the stored decision health of this page for the viewer (nothing for pages that are not decisions). */
+resolver.define('getDecision', async ({ context }) => {
+  const id = pageIdOf(context);
+  if (!id) return {};
+  try { return { health: await decisionForViewer(id) }; }
+  catch (e: any) { console.warn(`getDecision ${id} failed`, e); return {}; }
+});
+
+/** Macro "history of this problem": the configured incident, else the incident the page is about. */
+resolver.define('getProblemHistory', async ({ payload, context }) => {
+  try {
+    const r = await problemHistory({ issueKey: typeof payload?.issueKey === 'string' ? payload.issueKey : undefined, pageId: pageIdOf(context) });
+    return 'none' in r ? { none: r.none } : { history: r };
+  } catch (e: any) { console.error('getProblemHistory failed', e); return { error: String(e?.message ?? e) }; }
 });
 
 // ---------- triage board (global page) ----------

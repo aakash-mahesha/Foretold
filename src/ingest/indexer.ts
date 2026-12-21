@@ -10,6 +10,7 @@ import { crawlIsLive, getStatus, matchConfig, setStatus } from '../store/setting
 import type { Settings } from '../store/settings';
 import { confluence, jira } from './clients';
 import { queueBadges } from '../services/badge';
+import { queueDecisions } from '../services/decisions';
 
 export const INDEX_QUEUE = 'deja-vu-index';
 const index = new SqlIndex();
@@ -178,6 +179,8 @@ async function crawlStep(job: CrawlJob): Promise<void> {
   // Badges are precomputed from the finished index, once per crawl (crawls run only when an admin starts one).
   // Runs as its own resumable queue job; badges that did not change are not rewritten.
   await queueBadges({}).catch((e) => console.warn('deja-vu: could not queue the badge pass', e));
+  // Decision pages' banners (living decisions), once per crawl, in the same queue.
+  await queueDecisions().catch((e) => console.warn('deja-vu: could not queue the decision pass', e));
   const st = await getStatus();
   await setStatus({ ...st, state: counts.errors && !counts.issues && !counts.pages ? 'failed' : 'idle', finishedAt: new Date().toISOString(), issues: counts.issues, pages: counts.pages, errors: counts.errors, lastError: lastError ?? st.lastError });
 }
