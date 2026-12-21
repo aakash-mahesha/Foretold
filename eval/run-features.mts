@@ -26,6 +26,8 @@ import { agedPromises, planAgeingAlerts } from '../src/core/ageing';
 import { basisOf, decide, isProposal, parseJudgement, readRejection, shortlist } from '../src/core/reproposal';
 import { isMeetingNotes, parseChoices, shortlistFor, tasksIn, verdictFor } from '../src/core/meetings';
 import { findEntities } from '../src/core/doc';
+import { assessChange, candidateIds, isChangeRequest } from '../src/core/changerisk';
+import type { DecisionFacts } from '../src/core/changerisk';
 import { fixesOf, harmsFrom, headline as runbookHeadline, namesUsed, renamesIn, shownFixes, staleNames } from '../src/core/runbook';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -339,6 +341,40 @@ for (const c of labels.changes) {
   if (r.verdict !== c.verdict || want.some((k) => !got.has(k)) || VERBOSE) chgRows.push(`${c.name}: ${r.verdict} (want ${c.verdict}); proven by ${[...got].join(',') || '-'} (want ${want.join(',') || '-'})`);
 }
 
+// ---------- item 10: change-risk memory ----------
+// Answer key: seed/feature-labels.json "changeRisk" (frozen 2026-12-21, before this code). Each change request gets
+// what the app gives it: its own match, the incidents and postmortems that match names (candidateIds), the rules
+// from every page, and the stored health of every decision page.
+const allDecisions: DecisionFacts[] = [];
+for (const m of [...byId.values()].filter((x) => isDecision(x.doc))) {
+  const res = await matchRisk(m, index, NOW);
+  const cited = await citingIncidents(m.doc.id, m.doc.occurredAt, index);
+  const ids = [...(res ? riskIncidents(res, m.doc.occurredAt).map((h) => h.id) : []), ...cited.map((c) => c.s.doc.id)];
+  allDecisions.push(buildDecisionHealth(m, res, ids.map(textOf).filter((x): x is IncidentText => !!x), cfg, NOW, cited));
+}
+const refOfSeed = (sid: string) => String(state.items[sid]?.key ?? state.items[sid]?.pageId ?? `missing:${sid}`);
+const cr = { right: 0, total: 0, groups: 0, groupsMet: 0, forbidden: 0, notChange: 0, rows: [] as string[] };
+for (const c of labels.changeRisk.cases) {
+  const m = byId.get(`jira:${keyOf(c.id)}`);
+  cr.total++; cr.groups += c.mustCite.length;
+  if (!m) { cr.rows.push(`${c.id}: not in the snapshot (run npm run eval -- --refresh)`); continue; }
+  if (!isChangeRequest(m.doc)) cr.notChange++;
+  const res = await findRelated({ doc: m.doc, f: extractFeatures(m.doc, m.content) }, index, { asOf: m.doc.occurredAt, now: NOW });
+  const texts = candidateIds(res).map((id) => byId.get(id)).filter((x): x is Mapped => !!x);
+  const r = assessChange({ change: m, related: res, rules, texts, decisions: allDecisions, cfg, now: NOW });
+  const got = new Set(r.reasons.flatMap((x) => x.refs.map((ref) => ref.key)));
+  const met = (c.mustCite as string[][]).filter((g) => g.some((sid) => got.has(refOfSeed(sid))));
+  const bad = (c.mustNotCite as string[]).filter((sid) => got.has(refOfSeed(sid)));
+  if (r.level === c.want) cr.right++;
+  cr.groupsMet += met.length; cr.forbidden += bad.length;
+  if (r.level !== c.want || met.length < c.mustCite.length || bad.length || VERBOSE) {
+    cr.rows.push(`${c.id} (${m.doc.key}): ${r.level} (want ${c.want}); cite groups ${met.length}/${c.mustCite.length}${bad.length ? ` FORBIDDEN ${bad.join(',')}` : ''}\n    ${r.headline}\n    ${r.reasons.map((x) => `[${x.level} ${x.kind}] ${x.refs.map((ref) => ref.key).join(',')}${x.quote ? ` | ${x.quote.slice(0, 120)}` : ''}`).join('\n    ') || '(no reasons)'}${r.follows.length ? `\n    follows ${r.follows.map((f) => f.title).join(', ')}` : ''}`);
+  }
+}
+// Other issues are not change requests (the card shows on Change issues only).
+const otherChanges = [...byId.values()].filter((x) => isChangeRequest(x.doc) && !(labels.changeRisk.cases as any[]).some((c) => keyOf(c.id) === x.doc.key)).map((x) => x.doc.key);
+if (cr.rows.length || cr.notChange || otherChanges.length || VERBOSE) console.log(`change risk: level ${cr.right}/${cr.total}, cite groups ${cr.groupsMet}/${cr.groups}, forbidden ${cr.forbidden}, not read as change requests ${cr.notChange}, unlabelled change requests ${otherChanges.join(',') || '-'}\n  ${cr.rows.join('\n  ')}`);
+
 const summary: Record<string, number> = {
   insightsYearlyPattern: yearlyOk ? 1 : 0,
   insightsTopProblem: topOk ? 1 : 0,
@@ -364,6 +400,10 @@ const summary: Record<string, number> = {
   meetingSoftOnNewWork: mt.softOnNew.length,
   meetingOtherPages: mt.otherPages.length,
   meetingJudgeParseOk: choicesOk ? 1 : 0,
+  changeRiskLevelAccuracy: +(cr.right / Math.max(cr.total, 1)).toFixed(3),
+  changeRiskCiteRecall: +(cr.groupsMet / Math.max(cr.groups, 1)).toFixed(3),
+  changeRiskForbiddenCites: cr.forbidden,
+  changeRiskNotDetected: cr.notChange,
   changeVerdictAccuracy: +(chg.right / Math.max(chg.total, 1)).toFixed(3),
   changeProofRecall: +(chg.provenRight / Math.max(chg.provenTotal, 1)).toFixed(3),
   changeRules: rules.length,
