@@ -18,6 +18,8 @@ import { forPortal, isPublished, listKnownIssues, setPublished } from '../servic
 import { planForViewer } from '../services/plan';
 import { insightsForViewer } from '../services/insights';
 import { allRules } from '../services/change';
+import { approvalForViewer, approve, dismiss } from '../services/approval';
+import { notifyScrumMaster } from '../services/notify';
 
 const resolver = new Resolver();
 const index = new SqlIndex();
@@ -93,8 +95,35 @@ resolver.define('respondToTriage', async ({ payload, context }) => {
     const c = await respond(key, accountOf(context), { answer, suggest: typeof payload?.suggest === 'string' ? payload.suggest : undefined });
     // "Same problem": the fix-ticket draft is attached right away, ready for the scrum master.
     const draft = answer === 'same' ? await draftForViewer(key).catch(() => undefined) : undefined;
+    if (answer === 'same') await notifyScrumMaster(key, c).catch((e) => console.warn(`deja-vu: scrum master ping on ${key} failed`, e));
     return { case: c, draft };
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+/** Approval card: defaults, the draft, the target project's sprints and what the viewer may do. Read only. */
+resolver.define('getApproval', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return { approval: await approvalForViewer(key) }; }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+/** Approval card: the scrum master's click creates (or reuses) the fix ticket as them. The click is the confirmation. */
+resolver.define('approveFix', async ({ payload, context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  const sprintId = Number.isInteger(payload?.sprintId) ? payload.sprintId : undefined;
+  try {
+    return { result: await approve(key, accountOf(context), { title: typeof payload?.title === 'string' ? payload.title : undefined, assigneeId: typeof payload?.assigneeId === 'string' ? payload.assigneeId : undefined, sprintId, reuse: payload?.reuse === true }) };
+  } catch (e: any) { console.error('approveFix failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+/** Approval card: close the case without a ticket. */
+resolver.define('dismissCase', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return { case: await dismiss(key, accountOf(context)) }; }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
 });
 
 /** Problem card: propose a Problem record (or show the one that covers this problem). Read only. */

@@ -21,6 +21,8 @@ import type { EvidencePack } from '../src/core/evidence';
 import { areaActivity, rankExperts } from '../src/core/people';
 import { interimExperts } from '../src/core/triage';
 import { planNotification } from '../src/core/notify';
+import { approvalDefaults, linkTargets, mayApprove } from '../src/core/approval';
+import { templateDraft } from '../src/core/triage';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -146,6 +148,9 @@ async function main() {
   //   rightPerson  pings whose pinged experts include the person who really handled the incident
   const pings = { incidents: 0, pinged: 0, quietPriority: 0, quietNoRepeat: 0, falseAlarms: 0, rightPerson: 0, people: 0 };
   const pingRows: string[] = [];
+  // Approval card defaults on every repeat incident (case taken by the top expert, template draft, FERN as fix project):
+  //   reuseValid   the offered reuse is an open promise of this problem   linksValid  link targets exist and are not newer
+  const appr = { cases: 0, reuseOffered: 0, reuseValid: 0, links: 0, linksValid: 0, project: {} as Record<string, number> };
   const scoreStick = (qid: string, family: keyof typeof stick, expected: Set<string>, got: Set<string>) => {
     const t = stick[family];
     const missed = [...expected].filter((x) => !got.has(x)), extra = [...got].filter((x) => !expected.has(x));
@@ -258,6 +263,15 @@ async function main() {
         pingRows.push(`${qid.padEnd(24)} ${String(q.doc.priority).padEnd(8)} ${real ? 'repeat' : 'FALSE ALARM'} ping ${plan.ping.map((e) => e.name).join(', ')} | handled by ${handler ?? '?'}${real && !hit ? ' (miss)' : ''}`);
       }
     }
+    if (cluster && q.doc.kind === 'incident' && earlier.length) {
+      const owner = rankExperts(res, { asOf: q.doc.occurredAt })[0];
+      const fakeCase = { issueKey: q.doc.key, state: 'awaiting-approval' as const, experts: [], responses: [], owner: owner ? { accountId: owner.accountId ?? owner.name, name: owner.name } : undefined, createdAt: '', updatedAt: '' };
+      const promiseKeys = pack.openPromises.map((x) => x.key);
+      const d = approvalDefaults(fakeCase, { ...templateDraft(pack), source: 'template', at: '' }, { fixProject: settings.triageFixProject, promiseKeys });
+      appr.cases++; appr.project[d.project] = (appr.project[d.project] ?? 0) + 1;
+      if (d.reuseKey) { appr.reuseOffered++; if (promiseKeys.includes(d.reuseKey)) appr.reuseValid++; }
+      for (const k of linkTargets(q.doc.key, res.recurrence.items.map((h) => h.key))) { appr.links++; const dd = docByKey.get(k); if (dd && dd.occurredAt <= q.doc.occurredAt) appr.linksValid++; }
+    }
     if (cluster && q.doc.kind === 'incident' && earlier.length && handler) {
       const area = await areaActivity(res, index, { asOf: q.doc.occurredAt });
       const graph = rankExperts(res, { area, asOf: q.doc.occurredAt, responders: RESPONDERS ?? settings.triageResponders }).map((e) => e.name);
@@ -334,6 +348,13 @@ async function main() {
     evidenceDecisionRecall: +(ev.dHit / Math.max(ev.dTotal, 1)).toFixed(3), evidenceDecisionFound: ev.dHit, evidenceDecisionTotal: ev.dTotal,
     pingIncidents: pings.incidents, pingWouldPing: pings.pinged, pingPeople: pings.people, pingQuietByPriority: pings.quietPriority, pingQuietNoRepeat: pings.quietNoRepeat,
     pingFalseAlarms: pings.falseAlarms, pingRightPerson: +(pings.rightPerson / Math.max(pings.pinged - pings.falseAlarms, 1)).toFixed(3),
+    approvalCases: appr.cases, approvalProjects: appr.project, approvalReuseOffered: appr.reuseOffered, approvalReuseValid: appr.reuseValid,
+    approvalLinksValid: +(appr.linksValid / Math.max(appr.links, 1)).toFixed(3),
+    approvalPermissionRules: [
+      mayApprove({ createIssues: true, manageSprints: true }, 7, false).ok, !mayApprove({ createIssues: true, manageSprints: false }, 7, false).ok,
+      mayApprove({ createIssues: true, manageSprints: false }, undefined, false).ok, !mayApprove({ createIssues: false, manageSprints: false }, undefined, false).ok,
+      mayApprove({ createIssues: false, manageSprints: true }, 7, true).ok,
+    ].every(Boolean),
     expertsTotal: ex.total, expertsTop1: +(ex.top1 / Math.max(ex.total, 1)).toFixed(3), expertsTop2: +(ex.top2 / Math.max(ex.total, 1)).toFixed(3),
     expertsBaselineTop1: +(ex.baseTop1 / Math.max(ex.total, 1)).toFixed(3), expertsBaselineTop2: +(ex.baseTop2 / Math.max(ex.total, 1)).toFixed(3),
     evidenceCitationsValid: +(1 - ev.citedBad / Math.max(ev.cited, 1)).toFixed(3), evidenceCitations: ev.cited, evidenceCitationsBad: ev.citedBad,
