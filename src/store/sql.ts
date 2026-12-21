@@ -257,6 +257,17 @@ export const badgeStore = {
     return r.rows.map((x) => x.issue_id);
   },
 
+  /** Later occurrences: incidents whose badge counts one of these as an earlier repeat (ref id -> issue ids). */
+  async repeatsOf(ids: string[]): Promise<Map<string, string[]>> {
+    await ensureSchema();
+    const out = new Map<string, string[]>();
+    if (!ids.length) return out;
+    const r = await sql.prepare<{ issue_id: string; ref_id: string }>(`SELECT issue_id, ref_id FROM badge_ref WHERE ref_id IN (${placeholders(ids.length)}) AND role = 'repeat' LIMIT 500`)
+      .bindParams(...ids).execute();
+    for (const row of r.rows) out.set(row.ref_id, [...(out.get(row.ref_id) ?? []), row.issue_id]);
+    return out;
+  },
+
   /** Tickets that can carry a badge (incidents and promises), a page at a time, for the sweep. */
   async eligible(after: string, limit: number): Promise<string[]> {
     await ensureSchema();

@@ -15,6 +15,7 @@ import { decisionForViewer } from '../services/decisions';
 import { problemHistory } from '../services/history';
 import { createProblem, linkToProblem, proposalForViewer } from '../services/problems';
 import { forPortal, isPublished, listKnownIssues, setPublished } from '../services/known';
+import { planForViewer } from '../services/plan';
 
 const resolver = new Resolver();
 const index = new SqlIndex();
@@ -115,6 +116,17 @@ resolver.define('linkToProblem', async ({ context }) => {
   if (!key) return { error: 'No issue in context.' };
   try { return await linkToProblem(key, accountOf(context)); }
   catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+// ---------- sprint / backlog memory ----------
+
+/** "Before you start": the sprint in context (sprint action), else the open backlog of the board's project. */
+resolver.define('getPlan', async ({ payload, context }) => {
+  const ext: any = (context as any)?.extension ?? {};
+  const sprintId = payload?.sprintId ?? ext.sprint?.id ?? ext.sprintId;
+  const project = payload?.project ?? ext.project?.key;
+  try { return { report: await planForViewer({ sprintId, project }) }; }
+  catch (e: any) { console.error('getPlan failed', e); return { error: String(e?.message ?? e) }; }
 });
 
 // ---------- portal deflection ----------
