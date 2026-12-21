@@ -21,7 +21,8 @@ import type { DecisionVerdict } from '../src/core/plan';
 import type { Hit } from '../src/core/match';
 import { addedLines, checkChange, extractRules } from '../src/core/change';
 import { emptyContent } from '../src/core/content';
-import { aggregate, problemsOf } from '../src/core/insights';
+import { aggregate, problemsOf, promiseFactsOf } from '../src/core/insights';
+import { agedPromises, planAgeingAlerts } from '../src/core/ageing';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VERBOSE = process.argv.includes('--verbose');
@@ -181,6 +182,34 @@ const oneOff = new Set<string>(truth.oneOffIncidents.map((x: any) => x.ref));
 const mixed = ins.problems.filter((p) => new Set(p.keys.filter((k) => clusterOf.has(k) || oneOff.has(k)).map((k) => clusterOf.get(k) ?? `one-off:${k}`)).size > 1).map((p) => p.keys.join('+'));
 if (!yearlyOk || !topOk || mixed.length || VERBOSE) console.log(`insights: yearly ${ins.lastYear.yearly.map((y) => y.problem).join(',') || '-'} top ${ins.problems[0]?.id} mixed ${mixed.join(' ') || '-'}`);
 
+// ---------- item 30: promise ageing ----------
+// Expected from the answer key: a labelled promise, open in the snapshot, open 90+ days, whose planted cluster has an
+// incident after the promise was opened. Unlabelled action items (added on the site later) are reported, not scored.
+const linkedDocs = new Map([...byId.values()].map((m) => [m.doc.id, m.doc]));
+const promiseFacts = promiseFactsOf(index.all().filter((x) => x.doc.kind === 'action').map((x) => x.doc), linkedDocs, facts);
+const aged = agedPromises(promiseFacts, NOW);
+const agedKeys = new Set(aged.map((p) => p.key));
+const expectAged = new Set<string>();
+const labelledPromises = new Set<string>();
+for (const t of truth.promises) {
+  const key = keyOf(t.id); const d = key ? byId.get(`jira:${key}`)?.doc : undefined;
+  if (!d) continue;
+  labelledPromises.add(d.key);
+  const cluster = clusterOf.get(keyOf(t.incident) ?? '');
+  const cameBack = !!cluster && [...clusterKeys(cluster)].some((k) => { const inc = byId.get(`jira:${k}`)?.doc; return !!inc && inc.occurredAt > d.occurredAt; });
+  if (d.status !== 'done' && (Date.parse(NOW) - Date.parse(d.occurredAt)) / 86_400_000 >= 90 && cameBack) expectAged.add(d.key);
+}
+const ageTp = [...agedKeys].filter((k) => expectAged.has(k)).length;
+const ageFp = [...agedKeys].filter((k) => labelledPromises.has(k) && !expectAged.has(k));
+const ageFn = [...expectAged].filter((k) => !agedKeys.has(k));
+const ageUnlabelled = [...agedKeys].filter((k) => !labelledPromises.has(k));
+// The alert rules: nothing posted unless "notify"; no repeat alert without a new repeat; never unassigned.
+const once = Object.fromEntries(aged.map((p) => [p.key, p.repeats.length]));
+const ageingRulesOk = planAgeingAlerts(aged, 'suggest', {}).alert.length === 0 && planAgeingAlerts(aged, 'off', {}).alert.length === 0
+  && planAgeingAlerts(aged, 'notify', once).alert.length === 0 && planAgeingAlerts(aged, 'notify', {}).alert.every((p) => !!p.ownerId)
+  && planAgeingAlerts(aged, 'notify', {}).alert.length <= 10;
+if (ageFp.length || ageFn.length || !ageingRulesOk || VERBOSE) console.log(`promise ageing: ${aged.length} aged (want ${expectAged.size}) extra:${ageFp.join(',') || '-'} miss:${ageFn.join(',') || '-'} unlabelled:${ageUnlabelled.join(',') || '-'} rules ${ageingRulesOk ? 'ok' : 'BROKEN'}`);
+
 // ---------- items 25/26: change checks ----------
 const rules = [...byId.values()].filter((m) => m.doc.source === 'confluence').flatMap((m) => extractRules(m));
 const incidentTexts = [...byId.values()].filter((m) => m.doc.kind === 'incident').map((m) => ({ key: m.doc.key, title: m.doc.title, url: m.doc.url, date: m.doc.occurredAt.slice(0, 10), text: m.content.text }));
@@ -203,6 +232,11 @@ const summary: Record<string, number> = {
   insightsYearlyPattern: yearlyOk ? 1 : 0,
   insightsTopProblem: topOk ? 1 : 0,
   insightsMixedProblems: mixed.length,
+  ageingPrecision: +(ageTp / Math.max(ageTp + ageFp.length, 1)).toFixed(3),
+  ageingRecall: +(ageTp / Math.max(ageTp + ageFn.length, 1)).toFixed(3),
+  ageingFlagged: aged.length,
+  ageingExpected: expectAged.size,
+  ageingRulesOk: ageingRulesOk ? 1 : 0,
   changeVerdictAccuracy: +(chg.right / Math.max(chg.total, 1)).toFixed(3),
   changeProofRecall: +(chg.provenRight / Math.max(chg.provenTotal, 1)).toFixed(3),
   changeRules: rules.length,

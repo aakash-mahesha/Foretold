@@ -10,13 +10,15 @@ import { getSettings, getStatus, saveSettings, validateSettings } from '../store
 import type { Settings } from '../store/settings';
 import { SqlIndex, recentAudit } from '../store/sql';
 import { ensureIndexed, startCrawl } from '../ingest/indexer';
+import { jira } from '../ingest/clients';
 import demoSettings from '../../seed/settings.json';
 import { decisionForViewer } from '../services/decisions';
 import { problemHistory } from '../services/history';
 import { createProblem, linkToProblem, proposalForViewer } from '../services/problems';
 import { forPortal, isPublished, listKnownIssues, setPublished } from '../services/known';
 import { planForViewer } from '../services/plan';
-import { insightsForViewer } from '../services/insights';
+import { buildFacts, insightsForViewer } from '../services/insights';
+import { checkPromiseAgeing, lastAgeingRun } from '../services/ageing';
 import { allRules } from '../services/change';
 import { approvalForViewer, approve, dismiss } from '../services/approval';
 import { notifyScrumMaster } from '../services/notify';
@@ -255,9 +257,9 @@ resolver.define('getBoard', async () => {
 // ---------- admin page ----------
 
 resolver.define('adminStatus', async () => {
-  const [settings, status, kinds, auditRows, llmUsage] = await Promise.all([getSettings(), getStatus(), index.countsByKind().catch(() => ({})), recentAudit(10).catch(() => []), getUsage().catch(() => undefined)]);
+  const [settings, status, kinds, auditRows, llmUsage, ageing] = await Promise.all([getSettings(), getStatus(), index.countsByKind().catch(() => ({})), recentAudit(10).catch(() => []), getUsage().catch(() => undefined), lastAgeingRun().catch(() => undefined)]);
   return {
-    settings, status, kinds, audit: auditRows, badgeEnabled: settings.badgeEnabled !== false,
+    settings, status, kinds, audit: auditRows, badgeEnabled: settings.badgeEnabled !== false, ageing,
     llm: { enabled: settings.llmEnabled !== false, cap: settings.llmMonthlyCalls ?? DEFAULT_MONTHLY_CALLS, usage: llmUsage },
   };
 });
@@ -290,6 +292,14 @@ resolver.define('setBadgeEnabled', async ({ payload }) => {
 });
 
 /** One click for a fresh demo site: the Fernway projects, space, date field and service aliases. */
+// Promise ageing (item 30) now instead of at the weekly run. In "notify" mode this posts comments, so only a Jira
+// administrator may run it.
+resolver.define('checkPromiseAgeingNow', async () => {
+  if (!(await jira.isJiraAdmin().catch(() => false))) return { error: 'Only a Jira administrator can run the promise check.' };
+  await checkPromiseAgeing(await buildFacts());
+  return { ok: true, ageing: await lastAgeingRun() };
+});
+
 resolver.define('useDemoSettings', async () => {
   const v = validateSettings(demoSettings);
   if (!v.ok) return { error: v.error };

@@ -1,7 +1,7 @@
 // Admin page: what is indexed, re-index buttons, settings (projects, spaces, date field, service aliases), audit log.
 
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, Heading, Inline, SectionMessage, Spinner, Stack, Text, TextArea } from '@forge/react';
+import ForgeReconciler, { Button, Heading, Inline, Link, SectionMessage, Spinner, Stack, Text, TextArea } from '@forge/react';
 import { call } from './call';
 
 interface AdminData {
@@ -10,7 +10,14 @@ interface AdminData {
   kinds: Record<string, number>;
   audit: { at: string; account_id: string; action: string; target: string }[];
   badgeEnabled: boolean;
+  ageing?: AgeingRun;
   llm?: { enabled: boolean; cap: number; usage?: { month: string; calls: number; inputTokens: number; outputTokens: number; credits: number; refused: number } };
+}
+
+interface AgeingRun {
+  at: string; mode: 'off' | 'suggest' | 'notify'; minDays: number;
+  aged: { key: string; title: string; url: string; owner: string; ageDays: number; repeats: string[] }[];
+  alerted: string[]; skipped: { key: string; why: string }[];
 }
 
 const App = () => {
@@ -42,6 +49,12 @@ const App = () => {
   const reindex = async (mode: 'full' | 'recent') => {
     const r = await call<{ ok?: boolean; error?: string }>('indexNow', { mode });
     setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: 'Indexing started in the background. Refresh in a minute to see progress.' });
+    load();
+  };
+  const checkAgeing = async () => {
+    setMsg({ ok: true, text: 'Checking promises…' });
+    const r = await call<{ ok?: boolean; error?: string; ageing?: AgeingRun }>('checkPromiseAgeingNow');
+    setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: `Promise check done: ${r.ageing?.aged.length ?? 0} aged, ${r.ageing?.alerted.length ?? 0} alerted.` });
     load();
   };
   const toggleBadge = async () => {
@@ -89,6 +102,18 @@ const App = () => {
       </Stack>
 
       <Stack space="space.100">
+        <Heading size="small">Promise ageing</Heading>
+        <Text>{ageingLine(data.settings as any, data.ageing)}</Text>
+        {data.ageing?.aged.length ? data.ageing.aged.slice(0, 10).map((p) => (
+          <Text key={p.key} size="small"><Link href={p.url}>{p.key}</Link>{` ${p.title} · ${p.owner} · open ${p.ageDays} days · came back ${p.repeats.length}× since${p.repeats.length ? ` (${p.repeats.join(', ')})` : ''}${data.ageing!.alerted.includes(p.key) ? ' · alerted' : ''}`}</Text>
+        )) : null}
+        <Text size="small">Weekly, with the digest: open action items at least "promiseAlertDays" old (default 90) whose problem has happened again since they were opened. "suggest" (default): listed here only. "notify": also one comment on the item mentioning its assignee (only if they can open it), again only after a new repeat, at most 10 a week; it says the age and how many times the problem came back, nothing else. "off": nothing. Set "promiseAlerts" below.</Text>
+        <Inline space="space.100">
+          <Button onClick={checkAgeing}>Check now</Button>
+        </Inline>
+      </Stack>
+
+      <Stack space="space.100">
         <Heading size="small">Settings</Heading>
         <Text size="small">jiraProjects / confluenceSpaces: what to index (empty project list = all projects). occurredFieldName: date-time field with when an incident really happened. entities: services and shared resources with their aliases (old names, nicknames).</Text>
         <TextArea value={json} onChange={(e: any) => setJson(e.target.value)} resize="vertical" />
@@ -112,4 +137,12 @@ ForgeReconciler.render(<React.StrictMode><App /></React.StrictMode>);
 function notifyLine(s: { triageNotify?: string; triageNotifyProjects?: string[] } | undefined): string {
   if (s?.triageNotify !== 'notify') return 'Suggest only: experts are shown, nobody is pinged.';
   return `Notify: experts are pinged on new repeat incidents in ${s.triageNotifyProjects?.length ? s.triageNotifyProjects.join(', ') : 'every indexed project'}.`;
+}
+
+/** The promise-ageing setting and the last run, in words. */
+function ageingLine(s: { promiseAlerts?: string; promiseAlertDays?: number } | undefined, run: AgeingRun | undefined): string {
+  const mode = s?.promiseAlerts ?? 'suggest';
+  const what = mode === 'off' ? 'Off: action items are not checked.' : mode === 'notify' ? 'Notify: assignees of aged action items get one comment.' : 'Suggest only: aged action items are listed here; nobody is mentioned.';
+  if (!run) return `${what} Not checked yet (runs weekly, or click "Check now").`;
+  return `${what} Last check ${run.at.slice(0, 16).replace('T', ' ')}: ${run.aged.length} aged (open ${run.minDays}+ days and came back since)${run.mode === 'notify' ? `, ${run.alerted.length} alerted` : ''}.`;
 }
