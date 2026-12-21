@@ -4,13 +4,14 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button, Heading, Inline, LineChart, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
-  SectionMessage, Spinner, Stack, Strong, Text, User, UserPicker,
+  Label, SectionMessage, Select, Spinner, Stack, Strong, Text, Textfield, User, UserPicker,
 } from '@forge/react';
 import { call } from './call';
 import { AskDejaVu } from './ask';
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
 import type { Expert, ExpertResponse, FixDraft, TriageBrief, TriageCase } from '../core/triage';
 import type { ProblemProposal } from '../core/problem';
+import type { ApprovalView } from '../services/approval';
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
@@ -100,6 +101,88 @@ function CaseCard(p: {
 }
 
 /**
+ * Scrum master approval: once an expert took the case, create the fix ticket (or move the open promise that already
+ * covers it) into a sprint of the target project, or the backlog. Every write runs as the person clicking.
+ */
+function ApprovalCard({ tcase, onDone }: { tcase: TriageCase; onDone: (c: TriageCase) => void }) {
+  const [view, setView] = useState<ApprovalView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState('');
+  const [assignee, setAssignee] = useState<string | undefined>(undefined);
+  const [sprint, setSprint] = useState<number | undefined>(undefined);
+  const [done, setDone] = useState<{ key: string; url: string; created: boolean; sprint?: string; linked: string[] } | null>(null);
+
+  useEffect(() => {
+    if (tcase.state !== 'awaiting-approval') return;
+    call<{ approval?: ApprovalView; error?: string }>('getApproval').then((r) => {
+      if (r.error || !r.approval) return setError(r.error ?? 'Could not load the approval.');
+      setView(r.approval); setTitle(r.approval.defaults.title); setAssignee(r.approval.defaults.assigneeId);
+      const active = r.approval.boards.flatMap((b) => b.sprints).find((x) => x.state === 'active');
+      setSprint(active?.id);
+    });
+  }, [tcase.state]);
+
+  if (tcase.state === 'done' && tcase.approval?.createdKey) {
+    return <SectionMessage appearance="success"><Text>{`Approved: ${tcase.approval.createdKey}${tcase.approval.sprintId ? ' is in the sprint' : ' is in the backlog'}. Triage of this issue is done.`}</Text></SectionMessage>;
+  }
+  if (tcase.state !== 'awaiting-approval') return null;
+  if (error) return <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>;
+  if (!view) return <Spinner size="small" />;
+
+  const sprints = view.boards.flatMap((b) => b.sprints.map((x) => ({ label: `${x.name}${x.state === 'active' ? ' (active)' : ''} · ${b.board}`, value: x.id })));
+  const options = [...sprints, { label: 'Backlog (no sprint)', value: -1 }];
+  const chosen = options.find((o) => o.value === (sprint ?? -1));
+  const canSprint = sprint === undefined || view.permissions.manageSprints;
+  const blocked = !canSprint ? 'Adding to a sprint needs the Manage sprints permission. Choose the backlog, or ask your scrum master.' : undefined;
+
+  const go = async (reuse: boolean) => {
+    setBusy(true); setError(null);
+    const r = await call<{ result?: { key: string; url: string; created: boolean; sprint?: string; linked: string[]; case: TriageCase }; error?: string }>('approveFix', { title, assigneeId: assignee, sprintId: sprint, reuse });
+    setBusy(false);
+    if (r.error || !r.result) return setError(r.error ?? 'Could not approve.');
+    setDone(r.result); onDone(r.result.case);
+  };
+  const drop = async () => {
+    setBusy(true); setError(null);
+    const r = await call<{ case?: TriageCase; error?: string }>('dismissCase');
+    setBusy(false);
+    if (r.error || !r.case) return setError(r.error ?? 'Could not dismiss.');
+    onDone(r.case);
+  };
+
+  if (done) {
+    return (
+      <SectionMessage appearance="success">
+        <Text>{`${done.created ? 'Created' : 'Moved'} `}<Link href={done.url} openNewTab>{done.key}</Link>{`${done.sprint ? ` into ${done.sprint}` : ' (backlog)'}${done.linked.length ? `, linked to ${done.linked.join(', ')}` : ''}.`}</Text>
+      </SectionMessage>
+    );
+  }
+  return (
+    <Stack space="space.100">
+      <Text><Strong>Approve the fix ticket</Strong></Text>
+      <Label labelFor="dv-title">Title</Label>
+      <Textfield id="dv-title" name="title" value={title} onChange={(e: any) => setTitle(e.target.value)} />
+      <Text size="small">{`Project: ${view.defaults.project}`}</Text>
+      <UserPicker label="Assignee" name="assignee" defaultValue={view.defaults.assigneeId} onChange={(u: any) => setAssignee(u?.id ?? undefined)} />
+      <Label labelFor="dv-sprint">Sprint</Label>
+      <Select inputId="dv-sprint" name="sprint" options={options} value={chosen} onChange={(o: any) => setSprint(o?.value === -1 || o === null ? undefined : o.value)} />
+      {!sprints.length ? <Text size="small" color="color.text.subtlest">{`${view.defaults.project} has no scrum board with an open sprint: the ticket goes to the backlog.`}</Text> : null}
+      {view.defaults.reuseKey ? <SectionMessage appearance="information"><Text>{`${view.defaults.reuseKey} is an open promise that already covers this fix. Moving it avoids a duplicate ticket.`}</Text></SectionMessage> : null}
+      {blocked ? <SectionMessage appearance="warning"><Text>{blocked}</Text></SectionMessage> : null}
+      {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
+      <Inline space="space.100" shouldWrap alignBlock="center">
+        {view.defaults.reuseKey ? <Button appearance="primary" isDisabled={busy || !!blocked} onClick={() => go(true)}>{`Move ${view.defaults.reuseKey} ${sprint !== undefined ? 'into the sprint' : 'to the assignee'}`}</Button> : null}
+        <Button appearance={view.defaults.reuseKey ? 'default' : 'primary'} isDisabled={busy || !!blocked || !view.permissions.createIssues || !title.trim()} onClick={() => go(false)}>Create new ticket</Button>
+        <Button appearance="subtle" isDisabled={busy} onClick={drop}>Dismiss</Button>
+        {busy ? <Spinner size="small" /> : null}
+      </Inline>
+      {!view.permissions.createIssues ? <Text size="small" color="color.text.subtlest">{`You cannot create issues in ${view.defaults.project}.`}</Text> : null}
+    </Stack>
+  );
+}
+
+/**
  * Triage: a short brief (capped Forge LLM, else a free template), who to ask, and a draft fix ticket.
  * The brief is written when the issue is created or changed and shown here as stored; opening the panel only
  * reads it. A brief is written on a click only for an issue that has none yet. The draft is written on a click.
@@ -160,7 +243,7 @@ function Triage() {
         <Stack space="space.100">
           {brief.brief.text.split('\n').filter(Boolean).map((line, i) => <Text key={i}>{line}</Text>)}
           <Text size="small" color="color.text.subtlest">{`${source(brief.brief)}${brief.note ? ` · ${brief.note}` : ''}`}</Text>
-          {tcase ? <CaseCard tcase={tcase} me={me} busy={!!busy} picking={picking} setPicking={setPicking} setSuggest={setSuggest} suggest={suggest} answer={answer} />
+          {tcase ? <Stack space="space.150"><CaseCard tcase={tcase} me={me} busy={!!busy} picking={picking} setPicking={setPicking} setSuggest={setSuggest} suggest={suggest} answer={answer} /><ApprovalCard tcase={tcase} onDone={setCase} /></Stack>
             : brief.experts.length ? (
             <Stack space="space.050">
               <Text><Strong>Who to ask</Strong></Text>
@@ -178,7 +261,7 @@ function Triage() {
               {draft.draft.reuseKey ? <SectionMessage appearance="information"><Text>{`${draft.draft.reuseKey} is an open promise that already covers this fix: reuse it rather than creating a duplicate.`}</Text></SectionMessage> : null}
               {draft.draft.description.split('\n').filter(Boolean).map((line, i) => <Text key={i} size="small">{line}</Text>)}
               {draft.draft.steps.map((st, i) => <Text key={`s${i}`} size="small">{`${i + 1}. ${st}`}</Text>)}
-              <Text size="small" color="color.text.subtlest">{`${source(draft.draft)}${draft.note ? ` · ${draft.note}` : ''} · Draft only: nothing was created. Approval into a sprint comes next.`}</Text>
+              <Text size="small" color="color.text.subtlest">{`${source(draft.draft)}${draft.note ? ` · ${draft.note}` : ''} · Draft only: nothing is created until the scrum master approves it above.`}</Text>
             </Stack>
           )}
         </Stack>

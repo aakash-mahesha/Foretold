@@ -34,6 +34,10 @@ export interface Settings {
   triageNotify?: 'suggest' | 'notify';
   /** Projects where "notify" applies; empty or missing = every project in scope. */
   triageNotifyProjects?: string[];
+  /** Project where approved fix tickets are created (e.g. "FERN"); default: the project of the problem's open promises, else the incident's. */
+  triageFixProject?: string;
+  /** Who is pinged (in "notify" mode) when an expert takes a case: a display name or account id; default: the fix project's lead. */
+  triageScrumMaster?: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = { jiraProjects: [], confluenceSpaces: [], entities: {} };
@@ -71,6 +75,8 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
   if (input.llmMonthlyCalls !== undefined && !(Number.isInteger(input.llmMonthlyCalls) && input.llmMonthlyCalls >= 0 && input.llmMonthlyCalls <= 100000)) return { ok: false, error: 'llmMonthlyCalls must be a whole number from 0 to 100000.' };
   if (input.triageNotify !== undefined && input.triageNotify !== 'suggest' && input.triageNotify !== 'notify') return { ok: false, error: 'triageNotify must be "suggest" or "notify".' };
   if (input.triageNotifyProjects !== undefined && !arr(input.triageNotifyProjects)) return { ok: false, error: 'triageNotifyProjects must be a list of project keys.' };
+  if (input.triageFixProject !== undefined && typeof input.triageFixProject !== 'string') return { ok: false, error: 'triageFixProject must be a project key.' };
+  if (input.triageScrumMaster !== undefined && typeof input.triageScrumMaster !== 'string') return { ok: false, error: 'triageScrumMaster must be a name or account id.' };
   if (input.triageResponders !== undefined && !arr(input.triageResponders)) return { ok: false, error: 'triageResponders must be a list of names or account ids.' };
   const entities: Settings['entities'] = {};
   for (const [name, e] of Object.entries<any>(input.entities ?? {})) {
@@ -94,6 +100,8 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
       reviewPrefill: input.reviewPrefill === false ? false : undefined,
       triageNotify: input.triageNotify === 'notify' ? 'notify' : undefined,
       triageNotifyProjects: input.triageNotifyProjects?.length ? input.triageNotifyProjects.map((k: string) => k.trim().toUpperCase()).filter(Boolean) : undefined,
+      triageFixProject: input.triageFixProject?.trim() ? input.triageFixProject.trim().toUpperCase() : undefined,
+      triageScrumMaster: input.triageScrumMaster?.trim() || undefined,
       triageResponders: input.triageResponders?.length ? input.triageResponders.map((x: string) => x.trim()).filter(Boolean) : undefined,
     },
   };
