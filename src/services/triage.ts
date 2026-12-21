@@ -18,7 +18,9 @@ import type { EvidencePack } from '../core/evidence';
 import type { RelatedResult } from '../core/match';
 import { briefPrompt, draftPrompt, interimExperts, parseDraft, templateBrief, templateDraft } from '../core/triage';
 import type { Expert, FixDraft, TriageBrief } from '../core/triage';
-import { onlyVisible, related } from './related';
+import { index, onlyVisible, related } from './related';
+import { findExperts } from '../core/people';
+import { getSettings } from '../store/settings';
 import { ask } from './llm';
 import { boardFor, getCase, openCase } from './cases';
 import type { Board } from './cases';
@@ -33,6 +35,20 @@ export interface Analysis {
   evidenceFp: string; // what the brief and draft were written from
   brief?: BriefResult;
   draft?: DraftResult;
+  /** Ranked by the people graph when the issue was analysed (as the app). Missing in analyses stored before it. */
+  experts?: Expert[];
+}
+
+/** People graph for a match result; falls back to the evidence-only ranking if it fails. */
+async function expertsFor(result: RelatedResult, pack: EvidencePack): Promise<Expert[]> {
+  try {
+    const settings = await getSettings();
+    const owners = Object.fromEntries(Object.entries(settings.entities).filter(([, e]) => e.owner).map(([name, e]) => [name, e.owner as string]));
+    return await findExperts(result, index, { owners, responders: settings.triageResponders });
+  } catch (e) {
+    console.warn(`deja-vu: people graph failed for ${result.query.key}, using the evidence-only ranking`, e);
+    return interimExperts(pack);
+  }
 }
 
 const KEY = (issueKey: string) => `analysis:${issueKey}`;
@@ -56,8 +72,7 @@ function caseSummary(pack: EvidencePack, r: RelatedResult): TriageCase['summary'
   return { title: pack.subject.title, url: r.query.url, kind: pack.subject.kind, occurrence: pack.pattern?.occurrence ?? 0, openPromises: pack.openPromises.map((x) => x.key), services: pack.subject.services };
 }
 
-async function writeBrief(pack: EvidencePack): Promise<BriefResult> {
-  const experts = interimExperts(pack);
+async function writeBrief(pack: EvidencePack, experts: Expert[]): Promise<BriefResult> {
   const at = new Date().toISOString();
   try {
     const p = briefPrompt(pack, experts);
@@ -70,11 +85,11 @@ async function writeBrief(pack: EvidencePack): Promise<BriefResult> {
   }
 }
 
-async function writeDraft(pack: EvidencePack): Promise<DraftResult> {
+async function writeDraft(pack: EvidencePack, experts: Expert[]): Promise<DraftResult> {
   const at = new Date().toISOString();
   const fallback = (note: string): DraftResult => ({ draft: { ...templateDraft(pack), source: 'template', at }, note });
   try {
-    const p = draftPrompt(pack, interimExperts(pack));
+    const p = draftPrompt(pack, experts);
     const r = await ask(p.system, p.user, 5000);
     if ('refused' in r) return fallback(`Template draft: ${r.refused}.`);
     const d = parseDraft(r.text, pack);
@@ -101,10 +116,11 @@ export async function analyse(issueKey: string, opts: { brief: boolean }): Promi
   const same = prev?.evidenceFp === fp;
   // Keep AI-written text while the evidence is the same; a template (AI off, capped or failed) is retried.
   const keep = <T extends { brief?: { source: string }; draft?: { source: string } }>(x?: T) => (same && x && (x.brief ?? x.draft)?.source === 'llm' ? x : undefined);
-  const next: Analysis = { at: new Date().toISOString(), result, evidenceFp: fp, brief: keep(prev?.brief), draft: keep(prev?.draft) };
-  if (opts.brief && hasHistory(result) && !next.brief) next.brief = await writeBrief(pack);
+  const experts = hasHistory(result) ? await expertsFor(result, pack) : [];
+  const next: Analysis = { at: new Date().toISOString(), result, evidenceFp: fp, brief: keep(prev?.brief), draft: keep(prev?.draft), experts };
+  if (opts.brief && hasHistory(result) && !next.brief) next.brief = await writeBrief(pack, experts);
   await kvs.set(KEY(issueKey), next);
-  if (hasHistory(result)) await openCase(issueKey, interimExperts(pack), caseSummary(pack, result)).catch((e) => console.warn(`deja-vu: could not open the triage case for ${issueKey}`, e));
+  if (hasHistory(result)) await openCase(issueKey, experts, caseSummary(pack, result)).catch((e) => console.warn(`deja-vu: could not open the triage case for ${issueKey}`, e));
   console.info(`deja-vu: analysed ${issueKey}: ${result.recurrence.count ? `occurrence #${result.recurrence.count}` : 'no repeat'}, ${result.debt.length} open promises, brief ${next.brief ? (next.brief === prev?.brief ? 'kept' : next.brief.brief.source) : 'none'}`);
   return next;
 }
@@ -129,7 +145,8 @@ export async function briefForViewer(issueKey: string, create: boolean): Promise
   }
   if (analysis.brief) return analysis.brief;
   if (!create) return undefined;
-  analysis.brief = await writeBrief(buildEvidence(analysis.result));
+  const pack = buildEvidence(analysis.result);
+  analysis.brief = await writeBrief(pack, analysis.experts ?? (await expertsFor(analysis.result, pack)));
   await kvs.set(KEY(issueKey), analysis);
   return analysis.brief;
 }
@@ -139,7 +156,8 @@ export async function draftForViewer(issueKey: string): Promise<DraftResult> {
   const { analysis, visible, hidden } = await analysisForViewer(issueKey);
   if (hidden > 0) return { draft: { ...templateDraft(buildEvidence(visible)), source: 'template', at: new Date().toISOString() }, note: 'Template draft: some of the evidence is not visible to you.' };
   if (analysis.draft) return analysis.draft;
-  analysis.draft = await writeDraft(buildEvidence(analysis.result));
+  const pack = buildEvidence(analysis.result);
+  analysis.draft = await writeDraft(pack, analysis.experts ?? (await expertsFor(analysis.result, pack)));
   await kvs.set(KEY(issueKey), analysis);
   return analysis.draft;
 }
@@ -151,7 +169,7 @@ export async function caseForViewer(issueKey: string): Promise<TriageCase | unde
   const { analysis } = await analysisForViewer(issueKey);
   if (!hasHistory(analysis.result)) return existing;
   const pack = buildEvidence(analysis.result);
-  return openCase(issueKey, interimExperts(pack), caseSummary(pack, analysis.result));
+  return openCase(issueKey, analysis.experts ?? (await expertsFor(analysis.result, pack)), caseSummary(pack, analysis.result));
 }
 
 /** The triage board, with summaries filled in for cases opened before summaries existed. */
