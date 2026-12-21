@@ -196,6 +196,18 @@ if (!yearlyOk || !topOk || mixed.length || VERBOSE) console.log(`insights: yearl
 // incident after the promise was opened. Unlabelled action items (added on the site later) are reported, not scored.
 const linkedDocs = new Map([...byId.values()].map((m) => [m.doc.id, m.doc]));
 const promiseFacts = promiseFactsOf(index.all().filter((x) => x.doc.kind === 'action').map((x) => x.doc), linkedDocs, facts);
+
+// ---------- Phase 7: the dashboard gadget's trend (repeat rate and promise debt by month) ----------
+// Self-consistency: the current month's point must equal the headline numbers, overdue never exceeds open, and every
+// done promise must carry its resolution date (without it the past months would undercount the debt).
+const trendIns = aggregate({ at: NOW, incidents: facts, promises: promiseFacts, decisions: [] }, NOW);
+const tLast = trendIns.trend[trendIns.trend.length - 1];
+const doneNoDate = promiseFacts.filter((p) => p.status === 'done' && !p.doneAt).map((p) => p.key);
+const recent = facts.filter((i) => i.date >= new Date(Date.parse(NOW) - 91 * 86_400_000).toISOString() && i.date < NOW);
+const trendOk = trendIns.trend.length >= 12 && !!tLast
+  && tLast.openPromises === trendIns.kpi.openPromises && tLast.overduePromises === trendIns.kpi.overduePromises
+  && tLast.incidents3m === recent.length && trendIns.trend.every((r) => r.overduePromises <= r.openPromises && r.repeatRate3m >= 0 && r.repeatRate3m <= 100);
+if (!trendOk || doneNoDate.length || VERBOSE) console.log(`gadget trend: ${trendOk ? 'ok' : 'BROKEN'}; done without date ${doneNoDate.join(',') || '-'}\n  ${trendIns.trend.map((r) => `${r.month} rep ${r.repeatRate3m}% of ${r.incidents3m} open ${r.openPromises} overdue ${r.overduePromises}`).join('\n  ')}`);
 const aged = agedPromises(promiseFacts, NOW);
 const agedKeys = new Set(aged.map((p) => p.key));
 const expectAged = new Set<string>();
@@ -499,6 +511,8 @@ const summary: Record<string, number> = {
   jqlPromisesRecall: +(jq.pTp / Math.max(jq.pTp + jq.pFn, 1)).toFixed(3),
   jqlRulesOk: jqlRulesOk ? 1 : 0,
   queueMixedGroups: qMixed.length,
+  gadgetTrendOk: trendOk ? 1 : 0,
+  gadgetDoneWithoutDate: doneNoDate.length,
   queueWholeCauses: +(qWhole / Math.max(multi.length, 1)).toFixed(3),
   changeRiskLevelAccuracy: +(cr.right / Math.max(cr.total, 1)).toFixed(3),
   changeRiskCiteRecall: +(cr.groupsMet / Math.max(cr.groups, 1)).toFixed(3),

@@ -32,6 +32,20 @@ modules:
       render: native
       title: Déjà Vu
 
+  # Phase 7: is the same trouble coming back, and is the promise debt shrinking? (repeat rate and open promises by month)
+  jira:dashboardGadget:
+    - key: deja-vu-trend
+      title: "Déjà Vu: is it getting better?"
+      description: Repeat incidents and open postmortem promises, month by month.
+      thumbnail: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      resource: gadget
+      render: native
+      resolver:
+        function: resolver
+      edit:
+        resource: gadget
+        render: native
+
   # Living decisions (item 15): a banner on decision pages whose stated risk came true since they were written.
   confluence:pageBanner:
     - key: deja-vu-decision-banner
@@ -499,6 +513,8 @@ resources:
     path: src/frontend/glance.tsx
   - key: board
     path: src/frontend/home.tsx
+  - key: gadget
+    path: src/frontend/gadget.tsx
   - key: banner
     path: src/frontend/banner.tsx
   - key: history

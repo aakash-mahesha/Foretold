@@ -22,7 +22,7 @@ import { problemHistory } from '../services/history';
 import { createProblem, linkToProblem, proposalForViewer } from '../services/problems';
 import { forPortal, isPublished, listKnownIssues, setPublished } from '../services/known';
 import { planForViewer } from '../services/plan';
-import { buildFacts, insightsForViewer } from '../services/insights';
+import { buildFacts, insightsForViewer, trendForViewer } from '../services/insights';
 import { checkPromiseAgeing, lastAgeingRun } from '../services/ageing';
 import { allRules } from '../services/change';
 import { analyseChangeRisk, changeRiskForViewer } from '../services/changerisk';
@@ -226,6 +226,13 @@ resolver.define('getInsights', async ({ payload }) => {
     const [insights, rules] = await Promise.all([insightsForViewer(payload?.refresh === true && !(await adminPaused())), allRules().catch(() => [])]);
     return { insights: { ...insights, rules } };
   } catch (e: any) { console.error('getInsights failed', e); return { error: String(e?.message ?? e) }; }
+});
+
+// ---------- dashboard gadget ----------
+
+resolver.define('getGadgetTrend', async () => {
+  try { return { data: await trendForViewer() }; }
+  catch (e: any) { console.error('getGadgetTrend failed', e); return { error: String(e?.message ?? e) }; }
 });
 
 // ---------- sprint / backlog memory ----------

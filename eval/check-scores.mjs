@@ -54,6 +54,7 @@ const FEATURE_MIN = {
   jqlRepeatsRecall: 0.9, // 0.912 when built (C3/C6 split, inherited from the repeat links)
   jqlPromisesRecall: 0.9, // 0.917 when built
   jqlRulesOk: 1, // the JQL fragment: in / not in, empty sets, the 1,000-key limit, bad keys and operators refused
+  gadgetTrendOk: 1, // dashboard gadget: the current month equals the headline numbers, overdue <= open, rates in 0..100
   changeRiskCiteRecall: 1, // each must-cite group (rule + incident, decision + open promise + incident, harm story, …) is cited
 };
 const FEATURE_MAX = {
@@ -69,6 +70,7 @@ const FEATURE_MAX = {
   duplicateFalseOnFirst: 3, // create screen: first occurrences warned with a look-alike (3/28 when built; the text says "may be")
   queueMixedGroups: 0, // queue page groups that mix two planted causes
   changeRiskForbiddenCites: 0, // incidents a change must not be blamed for (the safe index: the lock incidents; scaling: the PayRail outages)
+  gadgetDoneWithoutDate: 0, // done promises with no resolution date (the debt line would undercount past months)
   changeRiskNotDetected: 0, // seeded change requests not recognised as change requests
 };
 
