@@ -126,6 +126,20 @@ modules:
         - check-change
         - check-deploy
 
+  # Item 21: "check history" as a skill other Rovo agents (Rovo Service, Studio agents) can use.
+  rovo:skill:
+    - key: deja-vu-check-history
+      source:
+        dir: src/skills/check-history
+      dependencies:
+        tools:
+          - get-evidence
+          - get-followup-debt
+          - get-decisions
+          - check-change
+          - check-deploy
+          - check-plan
+
   rovo:mcp:
     - key: deja-vu-mcp
       name: Déjà Vu
