@@ -12,12 +12,13 @@ import { emptyContent } from '../core/content';
 import { extractFeatures } from '../core/features';
 import { findRelated } from '../core/match';
 import type { Hit } from '../core/match';
-import { headline, isMeetingNotes, judgePrompt, parseChoices, shortlistFor, tasksIn, verdictFor } from '../core/meetings';
+import { JUDGE_VERSION, headline, isMeetingNotes, judgePrompt, parseChoices, shortlistFor, tasksIn, verdictFor } from '../core/meetings';
 import type { Choice, MeetingCheck, TaskMatch } from '../core/meetings';
 import { fingerprint } from '../core/reproposal';
 import { confluence, jira } from '../ingest/clients';
 import { SqlIndex } from '../store/sql';
 import { matchConfig } from '../store/settings';
+import { onceAtATime } from '../store/lock';
 import { ask } from './llm';
 
 const KEY = (pageId: string) => `meeting:${pageId}`;
@@ -40,7 +41,7 @@ export async function analyseMeeting(m: Mapped, storage: string): Promise<Meetin
     lists.push(shortlistFor([...res.debt, ...res.related, ...res.background, ...res.recurrence.items]));
   }
 
-  const fp = fingerprint(JSON.stringify(tasks.map((t, i) => [t.text, lists[i].map((h) => `${h.key}:${h.statusText ?? h.status}`)])));
+  const fp = fingerprint(`v${JUDGE_VERSION}`, JSON.stringify(tasks.map((t, i) => [t.text, lists[i].map((h) => `${h.key}:${h.statusText ?? h.status}`)])));
   const prev = await kvs.get<MeetingCheck>(KEY(m.doc.key));
   let choices: Choice[] | undefined = prev?.fp === fp && prev.judged === 'llm' ? prev.choices : undefined;
   let note: string | undefined;
@@ -57,7 +58,7 @@ export async function analyseMeeting(m: Mapped, storage: string): Promise<Meetin
     const h = v.key ? lists[i].find((x) => x.key === v.key) : undefined;
     return { task, verdict: h ? v.verdict : 'new', ticket: h ? { key: h.key, title: h.title, url: h.url, status: h.statusText ?? h.status, done: h.status === 'done', assignee: h.assignee?.name } : undefined };
   });
-  const check: MeetingCheck = { pageId: m.doc.key, at: now, judged: judged ? 'llm' : 'rules', note: judged ? undefined : note, tasks: out, fp, choices };
+  const check: MeetingCheck = { pageId: m.doc.key, at: now, judged: judged ? 'llm' : 'rules', note: judged ? undefined : note, tasks: out, fp, choices, version: JUDGE_VERSION };
   await kvs.set(KEY(m.doc.key), check);
   console.info(`deja-vu: meeting ${m.doc.title}: ${tasks.length} open tasks, ${out.filter((t) => t.verdict !== 'new').length} with tickets (${check.judged})${note ? ` (${note})` : ''}`);
   return check;
@@ -66,12 +67,16 @@ export async function analyseMeeting(m: Mapped, storage: string): Promise<Meetin
 /** For the banner: the stored check, analysed once if missing, with only tickets this viewer can open. */
 export async function meetingForViewer(pageId: string): Promise<(MeetingCheck & { headline: string }) | undefined> {
   let c = await kvs.get<MeetingCheck>(KEY(pageId));
-  if (!c) {
+  if (!c || (c.version ?? 1) < JUDGE_VERSION) {
+    const stored = c;
     const [indexed] = await index.load([`conf:${pageId}`]);
     if (!indexed || !isMeetingNotes(indexed.doc)) return undefined;
-    const { cfg, site } = await matchConfig();
-    const raw = await confluence.page(pageId);
-    c = await analyseMeeting(mapConfluencePage(raw, site, cfg), raw.body?.storage?.value ?? '');
+    // Once, even when the page loads the banner twice at the same moment (one AI call, not two).
+    c = await onceAtATime(`meeting:${pageId}`, async () => {
+      const { cfg, site } = await matchConfig();
+      const raw = await confluence.page(pageId);
+      return analyseMeeting(mapConfluencePage(raw, site, cfg), raw.body?.storage?.value ?? '');
+    }) ?? stored; // busy (another view is checking): show the older result meanwhile
     if (!c) return undefined;
   }
   const keys = c.tasks.flatMap((t) => (t.ticket ? [t.ticket.key] : []));
