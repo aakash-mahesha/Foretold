@@ -19,6 +19,17 @@ const MAX = {
   decoysAsRepeats: 0, // look-alike incidents wrongly called repeats
 };
 
+// Features built on matching (eval/run-features.mts -> feature-results.json). Limits: scores on 2026-12-20.
+const FEATURE_MIN = {
+  decisionVerdictAccuracy: 1, // revisit / watch / quiet as labelled, per decision page
+  decisionConditionAccuracy: 1, // "revisit when" conditions called met only when an incident proves it
+  decisionIncidentPrecision: 0.9, // incidents on a decision banner that really belong to its risk
+  decisionIncidentRecall: 0.85,
+};
+const FEATURE_MAX = {
+  decisionForbiddenIncidents: 0, // look-alike incidents (e.g. the PayRail outage) on a decision banner
+};
+
 const file = path.join(import.meta.dirname, 'results.json');
 if (!fs.existsSync(file)) {
   console.error('eval/results.json not found. Run `npm run eval` first.');
@@ -35,6 +46,12 @@ const check = (name, ok, value, limit, sign) => {
 };
 for (const [k, min] of Object.entries(MIN)) check(k, summary[k] >= min, summary[k], min, '≥');
 for (const [k, max] of Object.entries(MAX)) check(k, summary[k] <= max, summary[k], max, '≤');
+const featureFile = path.join(import.meta.dirname, 'feature-results.json');
+if (fs.existsSync(featureFile)) {
+  const fs2 = JSON.parse(fs.readFileSync(featureFile, 'utf8')).summary;
+  for (const [k, min] of Object.entries(FEATURE_MIN)) check(k, fs2[k] >= min, fs2[k], min, '≥');
+  for (const [k, max] of Object.entries(FEATURE_MAX)) check(k, fs2[k] <= max, fs2[k], max, '≤');
+} else { failed = true; lines.push('| feature scores | missing (run `npm run eval:features`) | | ❌ |'); }
 
 const report = [
   '### Déjà Vu eval scores',
