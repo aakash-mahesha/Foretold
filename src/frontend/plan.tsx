@@ -3,18 +3,19 @@
 
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Heading, HorizontalBarChart, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, useProductContext, xcss,
+  BarChart, Box, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Text, useProductContext, xcss,
 } from '@forge/react';
 import { call } from './call';
 import type { PlanReport } from '../core/plan';
 
 const card = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'radius.medium', padding: 'space.150' });
-const LABEL = { incidents: 'Touches what broke before', decision: 'Builds on a decision to revisit', rejected: 'Resembles a rejected idea', debt: 'Open promises in the area' } as const;
+// Short names for the chart axis.
+const LABEL = { incidents: 'Broke before', decision: 'Decision to revisit', rejected: 'Rejected idea', debt: 'Open promises' } as const;
 const LOOK = { high: 'removed', medium: 'moved', none: 'success' } as const;
 
 const App = () => {
   const ctx = useProductContext();
-  const [r, setR] = useState<(PlanReport & { scope: string }) | null>(null);
+  const [r, setR] = useState<(PlanReport & { scope: string; skipped?: number }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!ctx) return;
@@ -26,12 +27,13 @@ const App = () => {
   if (error) return <SectionMessage appearance="error" title="Déjà Vu could not check this plan"><Text>{error}</Text></SectionMessage>;
   if (!r) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Checking the planned items against your history…</Text></Inline>;
 
-  const chart = (Object.keys(LABEL) as (keyof typeof LABEL)[]).map((k) => ({ risk: LABEL[k], items: r.counts[k] }));
+  const chart = (Object.keys(LABEL) as (keyof typeof LABEL)[]).map((k) => ({ risk: LABEL[k], items: r.counts[k] })).filter((x) => x.items > 0);
   return (
     <Stack space="space.200">
-      <Heading size="medium">{`Before you start ${r.scope}`}</Heading>
-      <Text>{`${r.risky} of ${r.items.length} planned items touch history worth knowing about. Each warning links the incident, decision or promise behind it.`}</Text>
-      {r.items.length ? <HorizontalBarChart data={chart} xAccessor="items" yAccessor="risk" title="Planned items per kind of risk" height={200} hideMenu /> : null}
+      <Heading size="medium">{`Before you start: ${r.scope}`}</Heading>
+      <Text>{`${r.risky} of ${r.items.length} planned stories and epics touch history worth knowing about. Each warning links the incident, decision or promise behind it.`}</Text>
+      {r.skipped ? <Text size="small" color="color.text.subtlest">{`${r.skipped} postmortem follow-up(s) and incident tickets are left out: they are the promises themselves, shown as warnings where they apply.`}</Text> : null}
+      {chart.length ? <BarChart data={chart} xAccessor="risk" yAccessor="items" title="Planned items per kind of risk" height={240} hideMenu /> : null}
       {r.items.filter((i) => i.risk !== 'none').map((i) => (
         <Box key={i.key} xcss={card}>
           <Stack space="space.100">
@@ -41,7 +43,7 @@ const App = () => {
               {i.status ? <Lozenge>{i.status}</Lozenge> : null}
             </Inline>
             {i.flags.map((f) => (
-              <Text key={f.kind + f.text} size="small"><Strong>{`${LABEL[f.kind]}: `}</Strong>{f.text}</Text>
+              <Text key={f.kind + f.text} size="small">{`• ${f.text}`}</Text>
             ))}
           </Stack>
         </Box>
