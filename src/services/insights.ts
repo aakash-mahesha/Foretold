@@ -14,6 +14,8 @@ import { listKnownIssues } from './known';
 import { checkPromiseAgeing } from './ageing';
 
 const KEY = 'insights:facts';
+// Bumped when the stored facts gain a field the views need (2: promises carry doneAt), so older facts are rebuilt.
+const FACTS_VERSION = 2;
 const WEEK = 7 * 86_400_000;
 const index = new SqlIndex();
 
@@ -40,7 +42,7 @@ export async function computeFacts(opts: { decisions?: boolean } = {}): Promise<
 
 export async function buildFacts(): Promise<InsightFacts> {
   const { docs: _docs, ...facts } = await computeFacts();
-  await kvs.set(KEY, facts);
+  await kvs.set(KEY, { ...facts, v: FACTS_VERSION });
   const { incidents, promises, decisions: decisionFacts } = facts;
   console.info(`deja-vu: insights rebuilt: ${incidents.length} incidents, ${promises.length} promises, ${decisionFacts.length} decisions`);
   return facts;
@@ -53,16 +55,27 @@ export async function weeklyDigest(): Promise<void> {
   if (facts) await checkPromiseAgeing(facts).catch((e) => console.error('deja-vu: promise ageing failed', e));
 }
 
-export async function insightsForViewer(refresh = false): Promise<Insights & { triage?: { settled: number; hoursSaved: number; waiting: number }; known: number }> {
-  let facts = refresh ? undefined : await kvs.get<InsightFacts>(KEY);
-  if (!facts || Date.now() - Date.parse(facts.at) > WEEK) facts = await buildFacts();
+/** The facts aggregated over only what the viewer can open. */
+async function visibleInsights(refresh: boolean): Promise<{ insights: Insights; visible: Set<string> }> {
+  let facts = refresh ? undefined : await kvs.get<InsightFacts & { v?: number }>(KEY);
+  if (!facts || facts.v !== FACTS_VERSION || Date.now() - Date.parse(facts.at) > WEEK) facts = await buildFacts();
   const keys = [...facts.incidents.map((i) => i.key), ...facts.promises.map((p) => p.key)];
   const visible = new Set<string>();
   for (let i = 0; i < keys.length; i += 100) for (const k of await jira.visibleKeys(keys.slice(i, i + 100))) visible.add(k);
-  const [board, known] = await Promise.all([boardFor().catch(() => undefined), listKnownIssues().catch(() => [])]);
+  return { insights: aggregate(visibleFacts(facts, visible)), visible };
+}
+
+export async function insightsForViewer(refresh = false): Promise<Insights & { triage?: { settled: number; hoursSaved: number; waiting: number }; known: number }> {
+  const [{ insights, visible }, board, known] = await Promise.all([visibleInsights(refresh), boardFor().catch(() => undefined), listKnownIssues().catch(() => [])]);
   return {
-    ...aggregate(visibleFacts(facts, visible)),
+    ...insights,
     triage: board ? { settled: board.settled, hoursSaved: board.hoursSaved, waiting: board.counts['awaiting-expert'] + board.counts.new } : undefined,
     known: known.filter((k) => visible.has(k.key)).length,
   };
+}
+
+/** The dashboard gadget: the trend lines and the headline numbers, for the viewer. */
+export async function trendForViewer(): Promise<Pick<Insights, 'at' | 'kpi' | 'trend'>> {
+  const { insights } = await visibleInsights(false);
+  return { at: insights.at, kpi: insights.kpi, trend: insights.trend };
 }
