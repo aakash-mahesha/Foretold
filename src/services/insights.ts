@@ -3,6 +3,7 @@
 // the items that viewer can open. Building them reads the index and the badge table; no match runs.
 
 import { kvs } from '@forge/kvs';
+import type { Doc } from '../core/doc';
 import { aggregate, problemsOf, promiseFactsOf, visibleFacts } from '../core/insights';
 import type { DecisionFact, IncidentFact, InsightFacts, Insights, PromiseFact } from '../core/insights';
 import { jira } from '../ingest/clients';
@@ -16,12 +17,13 @@ const KEY = 'insights:facts';
 const WEEK = 7 * 86_400_000;
 const index = new SqlIndex();
 
-export async function buildFacts(): Promise<InsightFacts> {
+/** Compute the facts (incidents with their problem, promises, decisions) without storing them (the queue page uses this). */
+export async function computeFacts(opts: { decisions?: boolean } = {}): Promise<InsightFacts & { docs: Doc[] }> {
   const [incDocs, actDocs, edges, decisions] = await Promise.all([
     index.idsOfKind('incident').then((ids) => index.load(ids)),
     index.idsOfKind('action').then((ids) => index.load(ids)),
     badgeStore.repeatEdges().catch(() => [] as [string, string][]),
-    listDecisions().catch(() => []),
+    opts.decisions === false ? Promise.resolve([]) : listDecisions().catch(() => []),
   ]);
   const problem = problemsOf(incDocs.map((s) => ({ key: s.doc.key, date: s.doc.occurredAt })), edges);
   const incidents: IncidentFact[] = incDocs.map(({ doc, f }) => ({
@@ -33,8 +35,13 @@ export async function buildFacts(): Promise<InsightFacts> {
   const linked = new Map((await index.load([...new Set(actDocs.flatMap((s) => s.doc.links.map((l) => l.target)))])).map((s) => [s.doc.id, s.doc]));
   const promises: PromiseFact[] = promiseFactsOf(actDocs.map((s) => s.doc), linked, incidents);
   const decisionFacts: DecisionFact[] = decisions.map((d) => ({ pageId: d.page.id, title: d.page.title, url: d.page.url, verdict: d.verdict, headline: d.headline, incidents: d.incidents.map((i) => i.key), kind: d.page.kind }));
-  const facts = { at: new Date().toISOString(), incidents, promises, decisions: decisionFacts };
+  return { at: new Date().toISOString(), incidents, promises, decisions: decisionFacts, docs: incDocs.map((s) => s.doc) };
+}
+
+export async function buildFacts(): Promise<InsightFacts> {
+  const { docs: _docs, ...facts } = await computeFacts();
   await kvs.set(KEY, facts);
+  const { incidents, promises, decisions: decisionFacts } = facts;
   console.info(`deja-vu: insights rebuilt: ${incidents.length} incidents, ${promises.length} promises, ${decisionFacts.length} decisions`);
   return facts;
 }

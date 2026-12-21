@@ -48,6 +48,7 @@ const FEATURE_MIN = {
   runbookHealthAccuracy: 1, // the 4 seeded runbooks: harmful step still there (+ its closed fix), renamed service, open fix, nothing
   changeRiskLevelAccuracy: 1, // the 6 seeded change requests get the level in the frozen answer key (3 high, 1 medium, 2 low incl. a safe look-alike)
   duplicateRepeatRecall: 0.72, // create screen, incident typed as title + start of description: an earlier occurrence of its cluster is named (13/18 when built; title alone: 1/18)
+  queueWholeCauses: 0.77, // queue page stress test (every labelled incident open): a recurring cause lands in one group (7/9 when built; C3 and C6 split, inherited from the repeat links)
   changeRiskCiteRecall: 1, // each must-cite group (rule + incident, decision + open promise + incident, harm story, …) is cited
 };
 const FEATURE_MAX = {
@@ -61,6 +62,7 @@ const FEATURE_MAX = {
   duplicateWrongTicket: 0, // create screen: a warning that names the wrong earlier incident or the wrong ticket
   duplicateTaskOnNewWork: 0, // create screen: a "possibly already tracked" hint on new work (the meeting-notes look-alikes)
   duplicateFalseOnFirst: 3, // create screen: first occurrences warned with a look-alike (3/28 when built; the text says "may be")
+  queueMixedGroups: 0, // queue page groups that mix two planted causes
   changeRiskForbiddenCites: 0, // incidents a change must not be blamed for (the safe index: the lock incidents; scaling: the PayRail outages)
   changeRiskNotDetected: 0, // seeded change requests not recognised as change requests
 };

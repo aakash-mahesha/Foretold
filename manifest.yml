@@ -95,6 +95,15 @@ modules:
       description: When a repeat incident is resolved, comments the promises still open and the drafted follow-up ticket.
       function: guard-note-fn
 
+  # Queue clustering by known cause (item 11): a page in a service project's queues sidebar.
+  jiraServiceManagement:queuePage:
+    - key: deja-vu-queue
+      title: Déjà Vu known causes
+      resource: queue
+      resolver:
+        function: resolver
+      render: native
+
   # Duplicate warning on the create screen (item 3): one line of help text under Summary in the Create dialog.
   # Active only where an admin turned it on (admin page), which registers it over the UI modifications REST API.
   jira:uiModifications:
@@ -466,6 +475,8 @@ resources:
     path: src/frontend/plan.tsx
   - key: duplicate
     path: src/frontend/duplicate.ts
+  - key: queue
+    path: src/frontend/queue.tsx
   - key: agent-prompt
     path: src/agent
 
