@@ -153,7 +153,7 @@ resolver.define('getDuplicateHint', async ({ payload }) => {
 
 /** Admin page: turn the create-screen duplicate warning on (for the indexed projects) or off. Jira admins only. */
 resolver.define('setDuplicateWarning', async ({ payload, context }) => {
-  if (!(await jira.isJiraAdmin().catch(() => false))) return { error: 'Only a Jira administrator can change the create-screen warning.' };
+  if (!(await isJiraAdminHere(context))) return { error: JIRA_ADMIN_ONLY };
   try {
     const state = await setDuplicateWarning(payload?.enabled === true);
     await audit(accountOf(context), state ? 'duplicate-warning-on' : 'duplicate-warning-off', state ? state.projects.join(',') : '-', state ?? {}).catch(() => undefined);
@@ -349,6 +349,7 @@ resolver.define('getBoard', async () => {
 // ---------- admin page ----------
 
 resolver.define('adminStatus', async ({ context }) => {
+  if (!(await isAdminHere(context))) return { error: ADMIN_ONLY };
   const [settings, status, kinds, auditRows, llmUsage, ageing, duplicateWarning] = await Promise.all([getSettings(), getStatus(), index.countsByKind().catch(() => ({})), recentAudit(10).catch(() => []), getUsage().catch(() => undefined), lastAgeingRun().catch(() => undefined), duplicateWarningState().catch(() => undefined)]);
   const [pause, usageToday, usageMonth] = await Promise.all([pauseState(true), usageOn(), usageInMonth().catch(() => undefined)]);
   return {
@@ -368,7 +369,8 @@ async function applySettings(next: Settings): Promise<void> {
   else if ((!wasOn && isOn) || (isOn && prev.jiraProjects.join() !== next.jiraProjects.join())) await queueBadges({});
 }
 
-resolver.define('saveSettings', async ({ payload }) => {
+resolver.define('saveSettings', async ({ payload, context }) => {
+  if (!(await isAdminHere(context))) return { error: ADMIN_ONLY };
   let parsed: unknown;
   try { parsed = typeof payload?.json === 'string' ? JSON.parse(payload.json) : payload?.settings; }
   catch (e: any) { return { error: `Not valid JSON: ${e.message}` }; }
@@ -379,7 +381,8 @@ resolver.define('saveSettings', async ({ payload }) => {
 });
 
 /** Admin switch for the issue badge alone; the rest of the app stays on. */
-resolver.define('setBadgeEnabled', async ({ payload }) => {
+resolver.define('setBadgeEnabled', async ({ payload, context }) => {
+  if (!(await isJiraAdminHere(context))) return { error: JIRA_ADMIN_ONLY };
   const current = await getSettings();
   const next: Settings = { ...current, badgeEnabled: payload?.enabled === false ? false : undefined };
   await applySettings(next);
@@ -389,9 +392,9 @@ resolver.define('setBadgeEnabled', async ({ payload }) => {
 /** One click for a fresh demo site: the Fernway projects, space, date field and service aliases. */
 // Promise ageing (item 30) now instead of at the weekly run. In "notify" mode this posts comments, so only a Jira
 // administrator may run it.
-resolver.define('checkPromiseAgeingNow', async () => {
+resolver.define('checkPromiseAgeingNow', async ({ context }) => {
   if (await adminPaused()) return { error: PAUSED_MESSAGE };
-  if (!(await jira.isJiraAdmin().catch(() => false))) return { error: 'Only a Jira administrator can run the promise check.' };
+  if (!(await isJiraAdminHere(context))) return { error: JIRA_ADMIN_ONLY };
   await checkPromiseAgeing(await buildFacts());
   return { ok: true, ageing: await lastAgeingRun() };
 });
@@ -404,13 +407,21 @@ resolver.define('checkPromiseAgeingNow', async () => {
 async function isAdminHere(context: any): Promise<boolean> {
   const type = String(context?.extension?.type ?? '');
   if (type === 'confluence:globalSettings') return true;
-  if (type.startsWith('confluence:')) return false;
+  if (type !== 'jira:adminPage') { console.warn(`deja-vu: admin action refused from module type "${type || 'unknown'}"`); return false; } // panels, banners, Rovo, gadgets
   return jira.isJiraAdmin().catch(() => false);
 }
 
+/** Jira-only switches (badge, create-screen warning, promise check): from the Jira admin page, by a Jira admin. */
+async function isJiraAdminHere(context: any): Promise<boolean> {
+  return String(context?.extension?.type ?? '') === 'jira:adminPage' && isAdminHere(context);
+}
+
+const ADMIN_ONLY = 'Only an administrator can do this, from the Déjà Vu admin page.';
+const JIRA_ADMIN_ONLY = 'Only a Jira administrator can do this, from the Déjà Vu admin page in Jira settings.';
+
 /** Cost guardrails: pause or resume Déjà Vu in this install (Jira and Confluence each have their own). Admins only; audited. */
 resolver.define('setPaused', async ({ payload, context }) => {
-  if (!(await isAdminHere(context))) return { error: 'Only an administrator can pause or resume Déjà Vu.' };
+  if (!(await isAdminHere(context))) return { error: ADMIN_ONLY };
   const paused = payload?.paused === true;
   const state = await setPaused(paused, accountOf(context));
   await audit(accountOf(context), paused ? 'pause' : 'resume', 'deja-vu', {}).catch(() => undefined);
@@ -418,14 +429,16 @@ resolver.define('setPaused', async ({ payload, context }) => {
   return { pause: state };
 });
 
-resolver.define('useDemoSettings', async () => {
+resolver.define('useDemoSettings', async ({ context }) => {
+  if (!(await isAdminHere(context))) return { error: ADMIN_ONLY };
   const v = validateSettings(demoSettings);
   if (!v.ok) return { error: v.error };
   await applySettings({ ...v.settings, badgeEnabled: (await getSettings()).badgeEnabled });
   return { ok: true, settings: v.settings };
 });
 
-resolver.define('indexNow', async ({ payload }) => {
+resolver.define('indexNow', async ({ payload, context }) => {
+  if (!(await isAdminHere(context))) return { error: ADMIN_ONLY };
   const pause = await pauseState(true);
   if (pause.paused && pause.reason === 'admin') return { error: PAUSED_MESSAGE };
   // The queue worker would skip the job and leave "running" behind, blocking new runs: refuse up front instead.
