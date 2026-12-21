@@ -25,8 +25,10 @@ const App = () => {
       <Textfield id="issueKey" name="issueKey" value={key} onChange={(e: any) => { const v = e?.target?.value ?? ''; setKey(v); view.submit({ issueKey: v }); }} />
       <HelperMessage>{`A key such as OPS-51, or a smart value. Leave ${DEFAULT_KEY} to use the rule's work item.`}</HelperMessage>
       <Text size="small">
-        Later steps can use the results as smart values: isRepeat, occurrence, earlierKeys, lastKey, lastFix, openPromises,
-        overduePromises, promiseKeys, readFirstUrl and summary. Only items the rule's actor can open are counted.
+        Later steps can use the results as smart values, written like {'{{fetchedDejavuHistory.summary}}'}: isRepeat,
+        occurrence, earlierKeys, lastKey, lastFix, openPromises, overduePromises, promiseKeys, readFirstUrl and summary.
+        For example, add a comment with {'{{fetchedDejavuHistory.summary}}'}, or a condition on
+        {' {{fetchedDejavuHistory.isRepeat}}'} equals true. Only items the rule's actor can open are counted.
       </Text>
     </Stack>
   );

@@ -79,7 +79,10 @@ resolver.define('recheck', async ({ context }) => {
 resolver.define('getTriageBrief', async ({ payload, context }) => {
   const key = issueKeyOf(context);
   if (!key) return { error: 'No issue in context.' };
-  try { return (await briefForViewer(key, payload?.create === true)) ?? { missing: true }; }
+  try {
+    const b = await briefForViewer(key, payload?.create === true);
+    return b === null ? { notApplicable: true } : b ?? { missing: true };
+  }
   catch (e: any) { console.error('getTriageBrief failed', e); return { error: String(e?.message ?? e) }; }
 });
 

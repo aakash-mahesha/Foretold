@@ -235,7 +235,7 @@ modules:
       name: "Déjà Vu: find related history"
       function: automation-history-fn
       actionVerb: GET
-      description: Look up a work item's history - earlier occurrences of the same problem, how they were fixed, and open postmortem promises - for later rule steps.
+      description: Deja Vu - look up a work item's history - earlier occurrences of the same problem, how they were fixed, and open postmortem promises - for later rule steps.
       config:
         resource: automation
         render: native

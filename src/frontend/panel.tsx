@@ -186,13 +186,17 @@ function Triage() {
   const [draft, setDraft] = useState<{ draft: FixDraft; note?: string } | null>(null);
   const [busy, setBusy] = useState<'brief' | 'draft' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const source = (x: { source: string; model?: string }) => (x.source === 'llm' ? `Written by AI (${x.model ?? 'Forge LLM'}) from the evidence below` : 'Template from the evidence below');
+  // The date matters: a brief is kept while the evidence is the same, so day counts in it ("170 days overdue") date from then.
+  const written = (at?: string) => (at ? ` on ${at.slice(0, 10)}` : '');
+  const source = (x: { source: string; model?: string; at?: string }) => (x.source === 'llm' ? `Written by AI (${x.model ?? 'Forge LLM'})${written(x.at)} from the evidence below` : `Template${written(x.at)} from the evidence below`);
 
   const [checked, setChecked] = useState(false);
+  const [notApplicable, setNotApplicable] = useState(false); // change requests: the change-risk card replaces triage
   const getBrief = async (create: boolean) => {
     setBusy('brief'); setError(null);
-    const r = await call<{ brief?: TriageBrief; experts?: Expert[]; note?: string; error?: string; missing?: boolean }>('getTriageBrief', { create });
+    const r = await call<{ brief?: TriageBrief; experts?: Expert[]; note?: string; error?: string; missing?: boolean; notApplicable?: boolean }>('getTriageBrief', { create });
     setBusy(null); setChecked(true);
+    if (r.notApplicable) return setNotApplicable(true);
     if (r.missing) return;
     if (r.error || !r.brief) return setError(r.error ?? 'No brief.');
     setBrief({ brief: r.brief, experts: r.experts ?? [], note: r.note });
@@ -225,6 +229,7 @@ function Triage() {
     setDraft({ draft: r.draft, note: r.note });
   };
 
+  if (notApplicable) return null;
   return (
     <Section title="Triage">
       {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
