@@ -16,6 +16,7 @@ import type { Rename, RunbookHealth, RunbookView } from '../core/runbook';
 import { confluence, jira } from '../ingest/clients';
 import { SqlIndex } from '../store/sql';
 import { matchConfig } from '../store/settings';
+import { onceAtATime } from '../store/lock';
 
 const KEY = (pageId: string) => `runbook:${pageId}`;
 const RENAMES = 'runbook-renames'; // { [sourcePageId]: Rename[] }
@@ -73,8 +74,10 @@ export async function runbookForViewer(pageId: string): Promise<RunbookView | un
   if (!h) {
     const [indexed] = await index.load([`conf:${pageId}`]);
     if (indexed?.doc.kind !== 'runbook') return undefined;
-    const { cfg, site } = await matchConfig();
-    h = await analyseRunbook(mapConfluencePage(await confluence.page(pageId), site, cfg));
+    h = await onceAtATime(`runbook:${pageId}`, async () => {
+      const { cfg, site } = await matchConfig();
+      return analyseRunbook(mapConfluencePage(await confluence.page(pageId), site, cfg));
+    });
     if (!h) return undefined;
   }
   const renames = Object.values((await kvs.get<Record<string, Rename[]>>(RENAMES)) ?? {}).flat();

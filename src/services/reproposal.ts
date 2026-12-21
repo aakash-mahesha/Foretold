@@ -16,6 +16,7 @@ import type { Judgement, Reproposal, ReproposalMatch } from '../core/reproposal'
 import { confluence, jira } from '../ingest/clients';
 import { SqlIndex } from '../store/sql';
 import { matchConfig } from '../store/settings';
+import { onceAtATime } from '../store/lock';
 import { ask } from './llm';
 
 const KEY = (pageId: string) => `reproposal:${pageId}`;
@@ -93,8 +94,11 @@ export async function reproposalForViewer(pageId: string): Promise<Reproposal | 
     // Never checked (for example written before this feature): only a page the index knows as a proposal is fetched.
     const [indexed] = await index.load([`conf:${pageId}`]);
     if (!indexed || !isProposal(indexed.doc)) return undefined;
-    const { cfg, site } = await matchConfig();
-    r = await analyseReproposal(mapConfluencePage(await confluence.page(pageId), site, cfg));
+    // Once, even when the page loads the banner twice at the same moment (no duplicate AI calls).
+    r = await onceAtATime(`reproposal:${pageId}`, async () => {
+      const { cfg, site } = await matchConfig();
+      return analyseReproposal(mapConfluencePage(await confluence.page(pageId), site, cfg));
+    });
   }
   if (!r?.matches.length) return undefined;
   const issueKeys = r.matches.flatMap((m) => m.basis.filter((b) => b.kind === 'issue').map((b) => b.key));
