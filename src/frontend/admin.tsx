@@ -83,6 +83,12 @@ const App = () => {
       </Stack>
 
       <Stack space="space.100">
+        <Heading size="small">Expert pings</Heading>
+        <Text>{notifyLine(data.settings as any)}</Text>
+        <Text size="small">"suggest" (default): suggested experts are shown in the issue panel and on the triage board; nobody is pinged. "notify": on a new Highest or High incident that repeats a known problem, one comment mentions the top expert (two if close), only people who can open the issue and are not already on it, once per issue, at most 3 pings per person per day. The comment never includes the history or the brief. Set "triageNotify" and optionally "triageNotifyProjects" (e.g. ["OPS"]) below; "triageResponders" lists SRE/on-call people who work on every service.</Text>
+      </Stack>
+
+      <Stack space="space.100">
         <Heading size="small">Settings</Heading>
         <Text size="small">jiraProjects / confluenceSpaces: what to index (empty project list = all projects). occurredFieldName: date-time field with when an incident really happened. entities: services and shared resources with their aliases (old names, nicknames).</Text>
         <TextArea value={json} onChange={(e: any) => setJson(e.target.value)} resize="vertical" />
@@ -101,3 +107,9 @@ const App = () => {
 };
 
 ForgeReconciler.render(<React.StrictMode><App /></React.StrictMode>);
+
+/** The expert-ping setting in words. */
+function notifyLine(s: { triageNotify?: string; triageNotifyProjects?: string[] } | undefined): string {
+  if (s?.triageNotify !== 'notify') return 'Suggest only: experts are shown, nobody is pinged.';
+  return `Notify: experts are pinged on new repeat incidents in ${s.triageNotifyProjects?.length ? s.triageNotifyProjects.join(', ') : 'every indexed project'}.`;
+}

@@ -122,7 +122,9 @@ export function mapJiraIssue(issue: any, site: string, cfg: MatchConfig): Mapped
   const f = issue.fields ?? {};
   const id = `jira:${issue.key}`;
   const desc = fromAdf(f.description);
-  const comments = (f.comment?.comments ?? []).map((c: any) => fromAdf(c.body));
+  // The app's own comments (expert pings, review pre-fills) are left out: indexing them would turn the app's guesses
+  // ("same as OPS-42") into links that the matcher then counts as evidence.
+  const comments = (f.comment?.comments ?? []).filter((c: any) => c.author?.accountType !== 'app').map((c: any) => fromAdf(c.body));
   const content = mergeContent([desc, ...comments]);
   const typeName: string = f.issuetype?.name ?? '';
   const labels: string[] = f.labels ?? [];

@@ -52,6 +52,14 @@ export const jira = {
     return new Set((r.issues ?? []).map((i: any) => i.key));
   },
 
+  /** Whether this account may browse the issue (as the app, Jira's own permission check). False if unsure. */
+  async userCanView(accountId: string, issueKey: string): Promise<boolean> {
+    const res = await api.asApp().requestJira(route`/rest/api/3/user/viewissue/search?issueKey=${issueKey}&accountId=${accountId}&maxResults=1`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return false;
+    const users = await res.json();
+    return Array.isArray(users) && users.some((u: any) => u.accountId === accountId);
+  },
+
   /** Display name for an account id (as the app); undefined if the user cannot be read. */
   async userName(accountId: string): Promise<string | undefined> {
     const res = await api.asApp().requestJira(route`/rest/api/3/user?accountId=${accountId}`, { headers: { Accept: 'application/json' } });
