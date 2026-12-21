@@ -1,4 +1,5 @@
-// Indexing: one item at a time (events), a full crawl (queue consumer, resumable), and a recent sweep (daily).
+// Indexing: one item at a time (events), a full crawl (queue consumer, resumable), and a recent sweep (hourly, and
+// on the admin page's "Index recent changes").
 
 import { Queue } from '@forge/events';
 import { mapConfluencePage, mapJiraIssue } from '../core/doc';
@@ -11,6 +12,7 @@ import type { Settings } from '../store/settings';
 import { confluence, jira } from './clients';
 import { queueBadges } from '../services/badge';
 import { queueDecisions } from '../services/decisions';
+import { currentProduct } from '../store/product';
 
 export const INDEX_QUEUE = 'deja-vu-index';
 const index = new SqlIndex();
@@ -68,7 +70,9 @@ export interface CrawlJob {
   cursor?: string;
   /** recent mode: page ids already read in this crawl, so a repeating API can never loop. */
   seen?: string[];
-  counts?: { issues: number; pages: number; errors: number };
+  /** Started by the hourly refresh, not by an admin: the follow-up passes run only if something changed. */
+  scheduled?: boolean;
+  counts?: { issues: number; pages: number; errors: number; written?: number };
 }
 
 /** If nothing is indexed yet (fresh install) and something is configured, start the first full crawl. */
@@ -82,15 +86,15 @@ export async function ensureIndexed(): Promise<'ready' | 'started' | 'running' |
 }
 
 /** Starts a crawl unless one is already running (two crawls at once fight over the same rows). */
-export async function startCrawl(mode: 'full' | 'recent'): Promise<boolean> {
+export async function startCrawl(mode: 'full' | 'recent', source: 'admin' | 'scheduled' = 'admin'): Promise<boolean> {
   const st = await getStatus();
   if (crawlIsLive(st)) {
     console.info(`deja-vu: ${mode} crawl not started, one is already running`);
     return false;
   }
-  console.info(`deja-vu: starting ${mode} crawl`);
+  console.info(`deja-vu: starting ${mode} crawl in the ${currentProduct()} install${source === 'scheduled' ? ' (hourly refresh)' : ''}`);
   await setStatus({ state: 'running', mode, startedAt: new Date().toISOString(), issues: 0, pages: 0, errors: 0 });
-  await new Queue({ key: INDEX_QUEUE }).push({ body: { mode, phase: 'jira' } as any });
+  await new Queue({ key: INDEX_QUEUE }).push({ body: { mode, phase: 'jira', scheduled: source === 'scheduled' || undefined } as any });
   return true;
 }
 
@@ -113,12 +117,12 @@ export async function runCrawl(job: CrawlJob): Promise<void> {
 async function crawlStep(job: CrawlJob): Promise<void> {
   const started = Date.now();
   const { cfg, site, settings } = await matchConfig();
-  const counts = job.counts ?? { issues: 0, pages: 0, errors: 0 };
+  const counts = { written: 0, ...(job.counts ?? { issues: 0, pages: 0, errors: 0 }) };
   let lastError: string | undefined;
   const fields = extraFields(cfg);
 
   const save = async (m: Mapped) => {
-    try { const s = toStored(m); await index.upsert(s.doc, s.f); }
+    try { const s = toStored(m); if (await index.upsert(s.doc, s.f)) counts.written++; }
     catch (e: any) { counts.errors++; lastError = String(e?.message ?? e).slice(0, 300); }
   };
   const resume = async (next: CrawlJob) => {
@@ -137,7 +141,7 @@ async function crawlStep(job: CrawlJob): Promise<void> {
       for (const issue of page.issues) { await save(mapJiraIssue(issue, site, cfg)); counts.issues++; }
       token = page.nextPageToken;
     } while (token);
-    job = { mode: job.mode, phase: 'confluence', spaceIdx: 0 };
+    job = { mode: job.mode, phase: 'confluence', spaceIdx: 0, scheduled: job.scheduled };
     await setStatus({ ...(await getStatus()), issues: counts.issues, errors: counts.errors });
   }
 
@@ -175,12 +179,15 @@ async function crawlStep(job: CrawlJob): Promise<void> {
     }
   }
 
-  console.info(`deja-vu: ${job.mode} crawl finished: ${counts.issues} issues, ${counts.pages} pages, ${counts.errors} errors${lastError ? ` (last: ${lastError})` : ''}`);
-  // Badges are precomputed from the finished index, once per crawl (crawls run only when an admin starts one).
-  // Runs as its own resumable queue job; badges that did not change are not rewritten.
-  await queueBadges({}).catch((e) => console.warn('deja-vu: could not queue the badge pass', e));
-  // Decision pages' banners (living decisions), once per crawl, in the same queue.
-  await queueDecisions().catch((e) => console.warn('deja-vu: could not queue the decision pass', e));
+  console.info(`deja-vu: ${job.mode} crawl finished: ${counts.issues} issues, ${counts.pages} pages, ${counts.written} changed, ${counts.errors} errors${lastError ? ` (last: ${lastError})` : ''}`);
+  // The hourly refresh usually finds nothing new: then the follow-up passes are skipped (nothing they use changed).
+  if (!job.scheduled || counts.written > 0) {
+    // Badges are precomputed from the finished index, once per crawl (Jira install only, see queueBadges).
+    // Runs as its own resumable queue job; badges that did not change are not rewritten.
+    await queueBadges({}).catch((e) => console.warn('deja-vu: could not queue the badge pass', e));
+    // Decision, runbook and meeting-notes banners, once per crawl, in the same queue.
+    await queueDecisions().catch((e) => console.warn('deja-vu: could not queue the decision pass', e));
+  }
   const st = await getStatus();
   await setStatus({ ...st, state: counts.errors && !counts.issues && !counts.pages ? 'failed' : 'idle', finishedAt: new Date().toISOString(), issues: counts.issues, pages: counts.pages, errors: counts.errors, lastError: lastError ?? st.lastError });
 }
