@@ -1,0 +1,227 @@
+// Offline evaluation of the features built on top of matching (roadmap phases 3 and later), against
+// seed/feature-labels.json. Reads the site snapshot that `npm run eval` cached in eval/.cache.json, maps it with
+// the same src/core code the app uses, and writes eval/feature-results.json for eval/check-scores.mjs.
+//
+//   node --import ./eval/ts-resolve.mjs eval/run-features.mts [--verbose]
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { mapConfluencePage, mapJiraIssue } from '../src/core/doc';
+import type { Mapped, MatchConfig } from '../src/core/doc';
+import { extractFeatures } from '../src/core/features';
+import { MemoryIndex } from '../src/core/index-mem';
+import { buildDecisionHealth, citingIncidents, isDecision, matchRisk, riskIncidents } from '../src/core/revisit';
+import type { IncidentText } from '../src/core/revisit';
+import { findRelated } from '../src/core/match';
+import { buildEvidence } from '../src/core/evidence';
+import { detectFixDidNotStick } from '../src/core/stick';
+import { DEFAULT_PROBLEM_THRESHOLD, proposeProblem } from '../src/core/problem';
+import { planReport } from '../src/core/plan';
+import type { DecisionVerdict } from '../src/core/plan';
+import type { Hit } from '../src/core/match';
+import { addedLines, checkChange, extractRules } from '../src/core/change';
+import { emptyContent } from '../src/core/content';
+import { aggregate, problemsOf } from '../src/core/insights';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const VERBOSE = process.argv.includes('--verbose');
+const CACHE = path.join(ROOT, 'eval', '.cache.json');
+if (!fs.existsSync(CACHE)) { console.error('eval/.cache.json not found. Run `npm run eval` first.'); process.exit(1); }
+
+const data = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
+const settings = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'settings.json'), 'utf8'));
+const truth = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'ground-truth.json'), 'utf8'));
+const labels = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', 'feature-labels.json'), 'utf8'));
+const state = JSON.parse(fs.readFileSync(path.join(ROOT, 'seed', '.state.json'), 'utf8'));
+const SITE = (process.env.ATL_SITE ?? 'https://example.atlassian.net').replace(/\/$/, '');
+// Fixed "now" so scores do not drift with the calendar (the corpus ends in December 2026).
+const NOW = '2026-12-20T00:00:00.000Z';
+
+const cfg: MatchConfig = { entities: settings.entities, occurredField: data.occurredField, resolvedField: data.resolvedField, peopleNames: data.peopleNames };
+const index = new MemoryIndex();
+const byId = new Map<string, Mapped>();
+for (const i of data.issues) { const m = mapJiraIssue(i, SITE, cfg); index.upsert(m.doc, extractFeatures(m.doc, m.content)); byId.set(m.doc.id, m); }
+for (const p of data.pages) { const m = mapConfluencePage(p, SITE, cfg); index.upsert(m.doc, extractFeatures(m.doc, m.content)); byId.set(m.doc.id, m); }
+
+const keyOf = (seedId: string) => state.items[seedId]?.key as string | undefined;
+const pageOf = (seedId: string) => state.items[seedId]?.pageId as string | undefined;
+const clusterKeys = (c: string): Set<string> => new Set((truth.clusters[c] ?? []).map((x: any) => x.ref as string));
+const textOf = (id: string): IncidentText | undefined => {
+  const m = byId.get(id);
+  return m ? { key: m.doc.key, url: m.doc.url, date: m.doc.occurredAt.slice(0, 10), services: m.doc.services, text: m.content.text } : undefined;
+};
+
+// ---------- item 15: decision revisit ----------
+
+const dec = { verdictRight: 0, verdictTotal: 0, condRight: 0, condTotal: 0, tp: 0, fp: 0, fn: 0, forbidden: 0 };
+const decRows: string[] = [];
+const verdicts = new Map<string, DecisionVerdict>(); // every decision page's verdict, for the planning check
+for (const [seedId, want] of Object.entries<any>(labels.decisions)) {
+  const pageId = pageOf(seedId);
+  const m = pageId ? byId.get(`conf:${pageId}`) : undefined;
+  if (!m || !isDecision(m.doc)) { decRows.push(`${seedId}: page not found or not a decision`); dec.verdictTotal++; continue; }
+  const res = await matchRisk(m, index, NOW);
+  const cited = await citingIncidents(m.doc.id, m.doc.occurredAt, index);
+  const ids = [...(res ? riskIncidents(res, m.doc.occurredAt).map((h) => h.id) : []), ...cited.map((c) => c.s.doc.id)];
+  const h = buildDecisionHealth(m, res, ids.map(textOf).filter((x): x is IncidentText => !!x), cfg, NOW, cited);
+
+  verdicts.set(m.doc.key, { verdict: h.verdict, headline: h.headline });
+  const verdictOk = want.verdict === 'not-revisit' ? h.verdict !== 'revisit' : h.verdict === want.verdict;
+  dec.verdictTotal++; if (verdictOk) dec.verdictRight++;
+  if (typeof want.conditionMet === 'boolean') { dec.condTotal++; if (h.conditions.some((c) => c.met) === want.conditionMet) dec.condRight++; }
+
+  // Incidents: those after the page in the labelled clusters are expected; incidents from other clusters count as
+  // extras only when they are in a planted cluster (one-offs may legitimately cite a page). "never" clusters must not appear.
+  const got = new Set(h.incidents.map((i) => i.key));
+  const expected = new Set<string>();
+  for (const c of want.clusters) for (const k of clusterKeys(c)) { const d = [...byId.values()].find((x) => x.doc.key === k); if (d && d.doc.occurredAt > m.doc.occurredAt) expected.add(k); }
+  const planted = new Set(Object.keys(truth.clusters).flatMap((c) => [...clusterKeys(c)]));
+  const extra = [...got].filter((k) => !expected.has(k) && planted.has(k));
+  const missed = [...expected].filter((k) => !got.has(k));
+  const forbidden = [...got].filter((k) => want.never.some((c: string) => clusterKeys(c).has(k)));
+  dec.tp += [...expected].filter((k) => got.has(k)).length; dec.fp += extra.length; dec.fn += missed.length; dec.forbidden += forbidden.length;
+  if (!verdictOk || missed.length || extra.length || forbidden.length || VERBOSE) {
+    decRows.push(`${seedId.padEnd(22)} ${h.verdict.padEnd(8)} want ${want.verdict.padEnd(12)} got ${[...got].join(',') || '-'}${missed.length ? ` miss:${missed.join(',')}` : ''}${extra.length ? ` extra:${extra.join(',')}` : ''}${forbidden.length ? ` FORBIDDEN:${forbidden.join(',')}` : ''}`);
+  }
+  if (VERBOSE) console.log(`${seedId}: ${h.headline}\n  ${h.conditions.map((c) => `${c.met ? 'MET' : '-'} ${c.text}${c.evidence ? ` <- ${c.evidence.key}` : ''}`).join('\n  ')}`);
+}
+
+// ---------- item 9: problem proposals ----------
+// Expected: "propose" exactly when an incident is at least the 3rd of its planted cluster (by date); one-offs never.
+// Every incident a draft would link must belong to the same cluster.
+
+const prob = { right: 0, total: 0, tp: 0, fp: 0, linkOk: 0, linkTotal: 0 };
+const probRows: string[] = [];
+const clusterOf = new Map<string, string>();
+for (const [c, items] of Object.entries<any[]>(truth.clusters)) for (const x of items) clusterOf.set(x.ref, c);
+for (const q of truth.queries.filter((x: any) => x.kind === 'incident')) if (q.cluster) clusterOf.set(q.ref, q.cluster);
+const docOf = (key: string) => [...byId.values()].find((x) => x.doc.key === key);
+for (const q of truth.queries.filter((x: any) => x.kind === 'incident')) {
+  const m = docOf(q.ref);
+  if (!m) continue;
+  const c = clusterOf.get(q.ref);
+  const position = c ? [...clusterOf.entries()].filter(([, cc]) => cc === c).map(([k]) => docOf(k)).filter((d) => d && d.doc.occurredAt <= m.doc.occurredAt).length : 1;
+  const want = position >= DEFAULT_PROBLEM_THRESHOLD ? 'propose' : 'below-threshold';
+  const stored = { doc: m.doc, f: extractFeatures(m.doc, m.content) };
+  const res = await findRelated(stored, index, { asOf: m.doc.occurredAt, now: NOW });
+  const pack = buildEvidence(res);
+  pack.fixDidNotStick = await detectFixDidNotStick(res, index);
+  const cluster = (await index.load([m.doc.id, ...res.recurrence.items.map((h) => h.id)])).map((s) => s.doc);
+  const p = proposeProblem(pack, cluster, []);
+  prob.total++;
+  if (p.state === want) prob.right++;
+  if (p.state === 'propose' && want === 'propose') prob.tp++;
+  if (p.state === 'propose' && want !== 'propose') prob.fp++;
+  for (const k of p.draft?.incidents ?? []) { prob.linkTotal++; if (c && clusterOf.get(k) === c) prob.linkOk++; else probRows.push(`${q.ref}: draft would link ${k} (not in ${c ?? 'a cluster'})`); }
+  if (p.state !== want) probRows.push(`${q.ref} (${c ?? 'one-off'} #${position}): ${p.state}, want ${want} (occurrence ${p.occurrence})`);
+}
+
+// ---------- item 5: sprint / backlog memory ----------
+// The planning items in the ground truth (epics, stories, tasks): incidents and decisions flagged on each must be
+// among its labelled older items (precision), and the labelled ones should be flagged (recall).
+
+for (const m of [...byId.values()].filter((x) => isDecision(x.doc) && !verdicts.has(x.doc.key))) {
+  const res = await matchRisk(m, index, NOW);
+  const h = buildDecisionHealth(m, res, [], cfg, NOW, await citingIncidents(m.doc.id, m.doc.occurredAt, index));
+  verdicts.set(m.doc.key, { verdict: h.verdict, headline: h.headline });
+}
+function hitOfDoc(d: Mapped['doc']): Hit {
+  return { id: d.id, key: d.key, title: d.title, url: d.url, kind: d.kind, status: d.status, occurredAt: d.occurredAt, score: 0, signals: { lex: 0, sig: 0, tech: 0, ent: 0, link: 0 }, reasons: [], services: d.services };
+}
+const plan = { tp: 0, fp: 0, fn: 0, flagged: 0, total: 0 };
+// Later repeats per incident, as the badge table stores them in the app (each incident's earlier repeats, inverted).
+const laterRepeats = new Map<string, Hit[]>();
+for (const s of index.all().filter((x) => x.doc.kind === 'incident')) {
+  const r = await findRelated(s, index, { asOf: s.doc.occurredAt, now: NOW });
+  for (const h of r.recurrence.items) laterRepeats.set(h.key, [...(laterRepeats.get(h.key) ?? []), hitOfDoc(s.doc)]);
+}
+const planRows: string[] = [];
+const hitOf = hitOfDoc;
+for (const q of truth.queries.filter((x: any) => ['epic', 'story', 'task'].includes(x.kind))) {
+  const m = docOf(q.ref);
+  if (!m) continue;
+  const res = await findRelated({ doc: m.doc, f: extractFeatures(m.doc, m.content) }, index, { asOf: NOW, now: NOW });
+  const pmIncidents = new Map<string, Hit[]>();
+  for (const pm of res.postmortems) {
+    const [d] = await index.load([pm.id]);
+    const ids = [...(d?.doc.links.map((l) => l.target) ?? []), ...(d?.doc.mentions ?? [])].filter((t) => t.startsWith('jira:'));
+    pmIncidents.set(pm.id, (await index.load(ids)).filter((s) => s.doc.kind === 'incident').map((s) => hitOf(s.doc)));
+  }
+  const [item] = planReport([{ res, status: m.doc.statusText ?? m.doc.status, pmIncidents, laterRepeats }], verdicts, NOW).items;
+  const got = new Set(item.flags.filter((f) => f.kind === 'incidents' || f.kind === 'decision').flatMap((f) => f.keys));
+  const labelled = new Set<string>(q.recall.map((r: any) => r.ref));
+  // An incident counts as labelled when its own postmortem is labelled, or when it is in the same planted cluster as a
+  // labelled incident (another occurrence of the same problem).
+  for (const r of [...labelled]) {
+    const d = byId.get(`conf:${r}`)?.doc ?? docOf(r)?.doc;
+    if (d?.kind === 'postmortem') for (const t of [...d.links.map((l) => l.target), ...d.mentions]) if (t.startsWith('jira:') && docOf(t.slice(5))?.doc.kind === 'incident') labelled.add(t.slice(5));
+  }
+  for (const r of [...labelled]) { const c = clusterOf.get(r); if (c) for (const [k, cc] of clusterOf) if (cc === c) labelled.add(k); }
+  const expected = q.recall.map((r: any) => r.ref as string).filter((k) => { const d = docOf(k)?.doc ?? byId.get(`conf:${k}`)?.doc; return d && (d.kind === 'incident' || (isDecision(d) && verdicts.get(d.key)?.verdict !== 'quiet')); });
+  plan.total++; if (item.risk !== 'none') plan.flagged++;
+  const extra = [...got].filter((k) => !labelled.has(k));
+  const missed = expected.filter((k) => !got.has(k));
+  plan.tp += [...got].filter((k) => labelled.has(k)).length; plan.fp += extra.length; plan.fn += missed.length;
+  if (extra.length || missed.length || VERBOSE) planRows.push(`${q.ref} [${item.risk}] got ${[...got].join(',') || '-'}${missed.length ? ` miss:${missed.join(',')}` : ''}${extra.length ? ` extra:${extra.join(',')}` : ''}`);
+}
+
+// ---------- item 29 / insights: recurring problems and the yearly pattern ----------
+const edges: [string, string][] = [];
+for (const [earlier, later] of laterRepeats) for (const h of later) edges.push([h.key, earlier]);
+const incs = index.all().filter((x) => x.doc.kind === 'incident');
+const groups = problemsOf(incs.map((x) => ({ key: x.doc.key, date: x.doc.occurredAt })), edges);
+const facts = incs.map(({ doc }) => ({ key: doc.key, title: doc.title, url: doc.url, date: doc.occurredAt, resolvedAt: doc.resolvedAt, status: doc.status, services: doc.services, problem: groups.get(doc.key) ?? doc.key, repeat: false }));
+for (const i of facts) i.repeat = facts.some((o) => o.problem === i.problem && o.date < i.date);
+const ins = aggregate({ at: NOW, incidents: facts, promises: [], decisions: [] }, NOW);
+const yearlyOk = ins.lastYear.yearly.some((y) => clusterOf.get(y.problem) === 'C9') && ins.lastYear.yearly.every((y) => clusterOf.get(y.problem) === 'C9');
+const topOk = clusterOf.get(ins.problems[0]?.id ?? '') === 'C1';
+// Recurring problems should not mix planted clusters.
+// Only labelled incidents count (planted clusters and one-offs); items added on the live site later (tests) are unlabelled.
+const oneOff = new Set<string>(truth.oneOffIncidents.map((x: any) => x.ref));
+const mixed = ins.problems.filter((p) => new Set(p.keys.filter((k) => clusterOf.has(k) || oneOff.has(k)).map((k) => clusterOf.get(k) ?? `one-off:${k}`)).size > 1).map((p) => p.keys.join('+'));
+if (!yearlyOk || !topOk || mixed.length || VERBOSE) console.log(`insights: yearly ${ins.lastYear.yearly.map((y) => y.problem).join(',') || '-'} top ${ins.problems[0]?.id} mixed ${mixed.join(' ') || '-'}`);
+
+// ---------- items 25/26: change checks ----------
+const rules = [...byId.values()].filter((m) => m.doc.source === 'confluence').flatMap((m) => extractRules(m));
+const incidentTexts = [...byId.values()].filter((m) => m.doc.kind === 'incident').map((m) => ({ key: m.doc.key, title: m.doc.title, url: m.doc.url, date: m.doc.occurredAt.slice(0, 10), text: m.content.text }));
+const chg = { right: 0, total: 0, provenRight: 0, provenTotal: 0 };
+const chgRows: string[] = [];
+for (const c of labels.changes) {
+  const lines = addedLines(c.diff);
+  const content = emptyContent(); content.text = lines.join('\n'); content.codeBlocks = [lines.join('\n')];
+  const doc: Mapped['doc'] = { id: 'text:change', source: 'jira', key: 'change', title: 'change', url: '', kind: 'incident', status: 'open', container: '', labels: [], services: [], resources: [], occurredAt: NOW, createdAt: NOW, links: [], mentions: [] };
+  const res = await findRelated({ doc, f: extractFeatures(doc, content) }, index, { asOf: NOW, now: NOW, treatAsIncident: true });
+  const r = checkChange(c.diff, rules, res, incidentTexts);
+  chg.total++; if (r.verdict === c.verdict) chg.right++;
+  const want = (c.brokenBefore as string[]).map(keyOf).filter(Boolean) as string[];
+  const got = new Set(r.violations.flatMap((v) => v.incidents.map((i) => i.key)));
+  for (const k of want) { chg.provenTotal++; if (got.has(k)) chg.provenRight++; }
+  if (r.verdict !== c.verdict || want.some((k) => !got.has(k)) || VERBOSE) chgRows.push(`${c.name}: ${r.verdict} (want ${c.verdict}); proven by ${[...got].join(',') || '-'} (want ${want.join(',') || '-'})`);
+}
+
+const summary: Record<string, number> = {
+  insightsYearlyPattern: yearlyOk ? 1 : 0,
+  insightsTopProblem: topOk ? 1 : 0,
+  insightsMixedProblems: mixed.length,
+  changeVerdictAccuracy: +(chg.right / Math.max(chg.total, 1)).toFixed(3),
+  changeProofRecall: +(chg.provenRight / Math.max(chg.provenTotal, 1)).toFixed(3),
+  changeRules: rules.length,
+  planFlagPrecision: +(plan.tp / Math.max(plan.tp + plan.fp, 1)).toFixed(3),
+  planFlagRecall: +(plan.tp / Math.max(plan.tp + plan.fn, 1)).toFixed(3),
+  planItemsFlagged: +(plan.flagged / Math.max(plan.total, 1)).toFixed(3),
+  problemStateAccuracy: +(prob.right / Math.max(prob.total, 1)).toFixed(3),
+  problemFalseProposals: prob.fp,
+  problemLinkPrecision: +(prob.linkOk / Math.max(prob.linkTotal, 1)).toFixed(3),
+  decisionVerdictAccuracy: +(dec.verdictRight / Math.max(dec.verdictTotal, 1)).toFixed(3),
+  decisionConditionAccuracy: +(dec.condRight / Math.max(dec.condTotal, 1)).toFixed(3),
+  decisionIncidentPrecision: +(dec.tp / Math.max(dec.tp + dec.fp, 1)).toFixed(3),
+  decisionIncidentRecall: +(dec.tp / Math.max(dec.tp + dec.fn, 1)).toFixed(3),
+  decisionForbiddenIncidents: dec.forbidden,
+};
+
+if (chgRows.length) { console.log('change checks'); for (const r of chgRows) console.log(`  ${r}`); }
+if (planRows.length) { console.log('planning items: flags vs labels'); for (const r of planRows) console.log(`  ${r}`); }
+if (probRows.length) { console.log('problems: misses and extras'); for (const r of probRows) console.log(`  ${r}`); }
+if (decRows.length) { console.log('decisions: problems'); for (const r of decRows) console.log(`  ${r}`); }
+console.log(JSON.stringify(summary, null, 2));
+fs.writeFileSync(path.join(ROOT, 'eval', 'feature-results.json'), JSON.stringify({ ranAt: new Date().toISOString(), summary }, null, 2) + '\n');

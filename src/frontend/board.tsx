@@ -2,7 +2,7 @@
 // who was asked, who answered, and an estimate of the meeting time saved (with its assumption shown).
 
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, User } from '@forge/react';
+import { DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, User } from '@forge/react';
 import { call } from './call';
 import type { TriageCase } from '../core/triage';
 
@@ -35,7 +35,8 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-const App = () => {
+/** The triage board, as a component (rendered in the Déjà Vu global page's Triage tab). */
+export const TriageBoard = () => {
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -61,7 +62,7 @@ const App = () => {
   return (
     <Stack space="space.300">
       <Stack space="space.100">
-        <Heading size="large">Triage</Heading>
+        <Heading size="medium">Triage</Heading>
         <Text>New issues that look like earlier ones, who was asked, and who took them. Experts answer from the issue panel or in Rovo, so cases are settled without a triage meeting.</Text>
       </Stack>
 
@@ -89,4 +90,3 @@ const App = () => {
   );
 };
 
-ForgeReconciler.render(<React.StrictMode><App /></React.StrictMode>);

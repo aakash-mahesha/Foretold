@@ -91,6 +91,8 @@ jobs:
         run: printf '%s' "$SEED_STATE_JSON" > seed/.state.json
       - if: env.ATL_TOKEN != '' && env.SEED_STATE_JSON != ''
         run: npm run eval
+      - name: Run the feature eval
+        run: npm run eval:features
       - name: Check scores
         if: env.ATL_TOKEN != '' && env.SEED_STATE_JSON != ''
         run: node eval/check-scores.mjs

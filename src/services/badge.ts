@@ -16,6 +16,7 @@ import { jira } from '../ingest/clients';
 import { SqlIndex, badgeStore } from '../store/sql';
 import type { BadgeRow } from '../store/sql';
 import { getSettings } from '../store/settings';
+import { syncGuard } from './guard';
 import type { Settings } from '../store/settings';
 
 /** Issue property the glance's display condition looks for. Its value carries no data. */
@@ -66,6 +67,7 @@ export async function computeBadge(issueId: string): Promise<RelatedResult | und
     try { await syncProperty(stored.doc.key, want); } catch (e) { flag = before; console.warn(`deja-vu: could not ${want ? 'show' : 'hide'} glance on ${stored.doc.key}`, e); }
   }
   await badgeStore.write(data, stored.doc.container, flag);
+  if (data.mode === 'promise') await syncGuard(stored.doc.key).catch((e) => console.warn(`deja-vu: guard ${stored.doc.key} failed`, e));
   return res;
 }
 
