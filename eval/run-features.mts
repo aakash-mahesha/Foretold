@@ -23,6 +23,7 @@ import { addedLines, checkChange, extractRules } from '../src/core/change';
 import { emptyContent } from '../src/core/content';
 import { aggregate, problemsOf, promiseFactsOf } from '../src/core/insights';
 import { agedPromises, planAgeingAlerts } from '../src/core/ageing';
+import { basisOf, decide, isProposal, parseJudgement, readRejection, shortlist } from '../src/core/reproposal';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VERBOSE = process.argv.includes('--verbose');
@@ -210,6 +211,47 @@ const ageingRulesOk = planAgeingAlerts(aged, 'suggest', {}).alert.length === 0 &
   && planAgeingAlerts(aged, 'notify', {}).alert.length <= 10;
 if (ageFp.length || ageFn.length || !ageingRulesOk || VERBOSE) console.log(`promise ageing: ${aged.length} aged (want ${expectAged.size}) extra:${ageFp.join(',') || '-'} miss:${ageFn.join(',') || '-'} unlabelled:${ageUnlabelled.join(',') || '-'} rules ${ageingRulesOk ? 'ok' : 'BROKEN'}`);
 
+// ---------- item 16: re-proposal flag ----------
+// The answer key: the S5 query page re-proposes the rejected RFC in its recall list. The judge (Forge LLM) is not
+// run offline; this scores everything around it. Negative test: every other design page, treated as if it were a
+// new proposal, must not get even a soft "possible" banner from the no-AI fallback.
+const s5 = truth.queries.find((q: any) => q.kind === 'page' && q.recall.some((r: any) => byId.get(`conf:${r.ref}`)?.doc.subkind === 'rfc' && /reject/i.test(byId.get(`conf:${r.ref}`)?.doc.statusText ?? '')));
+const rejectedWant = s5 ? s5.recall.map((r: any) => `conf:${r.ref}`).filter((id: string) => /reject/i.test(byId.get(id)?.doc.statusText ?? '')) : [];
+const allDocs = [...byId.values()].map((m) => m.doc);
+const citingOf = (id: string) => allDocs.filter((d) => d.mentions.includes(id) || d.links.some((l) => l.target === id));
+const rep = { proposals: 0, found: 0, want: rejectedWant.length, softFalse: [] as string[], basisOk: 0, rejectionOk: 0 };
+for (const m of [...byId.values()].filter((x) => x.doc.source === 'confluence' && x.doc.kind === 'design')) {
+  const res = await findRelated({ doc: m.doc, f: extractFeatures(m.doc, m.content) }, index, { asOf: NOW, now: NOW, limit: 30 });
+  const sl = shortlist(m.doc, [...res.background, ...res.related, ...res.postmortems]);
+  if (s5 && m.doc.key === String(s5.ref)) {
+    if (isProposal(m.doc)) rep.proposals++;
+    rep.found = sl.filter((h) => rejectedWant.includes(h.id)).length;
+    for (const h of sl.filter((x) => rejectedWant.includes(x.id))) {
+      const older = byId.get(h.id)!;
+      const rj = readRejection(older.content);
+      if (rj.date && rj.revisitWhen && rj.objections.length) rep.rejectionOk++;
+      // The basis should name the postmortem and the open action item the answer key lists for this page.
+      const basis = new Set(basisOf(older.doc, (id) => byId.get(id)?.doc, citingOf).map((b) => b.key));
+      // Expected, worked out directly: answer-key items that are postmortems the rejected page cites, or open action
+      // items pointing at those postmortems.
+      const citedPms = new Set(older.doc.mentions.filter((id) => byId.get(id)?.doc.kind === 'postmortem'));
+      const wantBasis = s5.recall.map((r: any) => String(r.ref)).filter((k: string) => {
+        const d = byId.get(`jira:${k}`)?.doc ?? byId.get(`conf:${k}`)?.doc;
+        if (!d) return false;
+        if (d.kind === 'postmortem') return citedPms.has(d.id);
+        return d.kind === 'action' && d.status !== 'done' && [...d.mentions, ...d.links.map((l) => l.target)].some((t) => citedPms.has(t));
+      });
+      if (wantBasis.length && wantBasis.every((k: string) => basis.has(k))) rep.basisOk++;
+      if (VERBOSE) console.log(`re-proposal basis ${[...basis].join(',')} want ${wantBasis.join(',')}`);
+    }
+  } else if (isProposal(m.doc)) rep.proposals += 100; // an unlabelled page counted as a proposal: shows as a failure
+  else if (decide(sl.map((hit) => ({ hit })), false).length) rep.softFalse.push(m.doc.title);
+}
+const judgeParseOk = parseJudgement('Sure: {"same": true, "confidence": "high", "idea": "x", "differs": "nothing"}')?.same === true
+  && parseJudgement('{"same": "yes"}') === undefined && parseJudgement('no json') === undefined
+  && decide([], true).length === 0;
+if (rep.found < rep.want || rep.softFalse.length || !rep.rejectionOk || !rep.basisOk || rep.proposals !== 1 || !judgeParseOk || VERBOSE) console.log(`re-proposal: proposals ${rep.proposals} found ${rep.found}/${rep.want} rejection ${rep.rejectionOk} basis ${rep.basisOk} soft false: ${rep.softFalse.join(' | ') || '-'} parse ${judgeParseOk ? 'ok' : 'BROKEN'}`);
+
 // ---------- items 25/26: change checks ----------
 const rules = [...byId.values()].filter((m) => m.doc.source === 'confluence').flatMap((m) => extractRules(m));
 const incidentTexts = [...byId.values()].filter((m) => m.doc.kind === 'incident').map((m) => ({ key: m.doc.key, title: m.doc.title, url: m.doc.url, date: m.doc.occurredAt.slice(0, 10), text: m.content.text }));
@@ -237,6 +279,12 @@ const summary: Record<string, number> = {
   ageingFlagged: aged.length,
   ageingExpected: expectAged.size,
   ageingRulesOk: ageingRulesOk ? 1 : 0,
+  reproposalShortlistRecall: +(rep.found / Math.max(rep.want, 1)).toFixed(3),
+  reproposalSoftFalseFlags: rep.softFalse.length,
+  reproposalProposalPages: rep.proposals,
+  reproposalRejectionRead: rep.rejectionOk,
+  reproposalBasisOk: rep.basisOk,
+  reproposalJudgeParseOk: judgeParseOk ? 1 : 0,
   changeVerdictAccuracy: +(chg.right / Math.max(chg.total, 1)).toFixed(3),
   changeProofRecall: +(chg.provenRight / Math.max(chg.provenTotal, 1)).toFixed(3),
   changeRules: rules.length,
