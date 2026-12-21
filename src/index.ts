@@ -1,8 +1,59 @@
 // Entry point: every function referenced from manifest.yml is exported here.
+//
+// Cost guardrails: background entry points (events, queue jobs, the weekly digest) are skipped while Déjà Vu is
+// paused (src/store/pause.ts), and every run adds what it did to the admin page's usage counters when it ends.
 
-export { handler } from './resolvers';
-export { findRelatedAction, getEvidenceAction, followupDebtAction, linkRelatedAction, escalateAction, respondToTriageAction, getTriageAction, getDecisionsAction, proposeProblemAction, checkPlanAction, checkChangeAction, checkDeployAction } from './actions';
-export { onIssueEvent, onPageEvent, indexWorker, dailySweep, onLifecycle } from './triggers';
-export { glanceStatus } from './glance';
-export { validateRepeatResolve, noteRepeatResolve } from './guards';
-export { weeklyDigest } from './services/insights';
+import { handler as resolverHandler } from './resolvers';
+import * as actions from './actions';
+import * as triggers from './triggers';
+import { glanceStatus as glance } from './glance';
+import { noteRepeatResolve as note, validateRepeatResolve as validate } from './guards';
+import { weeklyDigest as digest } from './services/insights';
+import { backgroundPaused } from './store/pause';
+import { countWork, flushUsage } from './store/usage';
+
+type Fn = (...args: any[]) => any;
+
+/** Any run: save its usage counts when it ends. */
+function metered<F extends Fn>(fn: F): F {
+  return (async (...args: any[]) => {
+    try { return await fn(...args); } finally { await flushUsage().catch(() => undefined); }
+  }) as F;
+}
+
+/** Background work: skipped while paused (admin pause or the daily SQL budget), counted otherwise. */
+function background<F extends Fn>(name: string, kind: 'events' | 'jobs', fn: F): F {
+  return metered((async (...args: any[]) => {
+    if (await backgroundPaused().catch(() => false)) { countWork('skipped'); console.info(`deja-vu: paused, ${name} skipped`); return undefined; }
+    countWork(kind);
+    return fn(...args);
+  }) as F);
+}
+
+export const handler = metered(resolverHandler);
+
+export const findRelatedAction = metered(actions.findRelatedAction);
+export const getEvidenceAction = metered(actions.getEvidenceAction);
+export const followupDebtAction = metered(actions.followupDebtAction);
+export const linkRelatedAction = metered(actions.linkRelatedAction);
+export const escalateAction = metered(actions.escalateAction);
+export const respondToTriageAction = metered(actions.respondToTriageAction);
+export const getTriageAction = metered(actions.getTriageAction);
+export const getDecisionsAction = metered(actions.getDecisionsAction);
+export const proposeProblemAction = metered(actions.proposeProblemAction);
+export const checkPlanAction = metered(actions.checkPlanAction);
+export const checkChangeAction = metered(actions.checkChangeAction);
+export const checkDeployAction = metered(actions.checkDeployAction);
+
+export const onIssueEvent = background('issue event', 'events', triggers.onIssueEvent);
+export const onPageEvent = background('page event', 'events', triggers.onPageEvent);
+export const indexWorker = background('queue job', 'jobs', triggers.indexWorker);
+export const weeklyDigest = background('weekly digest', 'jobs', digest);
+// Kept but not wired in manifest.yml (see src/triggers.ts).
+export const dailySweep = triggers.dailySweep;
+export const onLifecycle = triggers.onLifecycle;
+
+export const glanceStatus = metered(glance);
+// Workflow rules must answer even when paused (a validator that fails would block transitions).
+export const validateRepeatResolve = metered(validate);
+export const noteRepeatResolve = metered(note);

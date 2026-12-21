@@ -8,6 +8,7 @@
 import { chat, list } from '@forge/llm';
 import { kvs } from '@forge/kvs';
 import { getSettings } from '../store/settings';
+import { adminPaused } from '../store/pause';
 
 /** Default cap: calls per calendar month (UTC) when the admin has not set one. */
 export const DEFAULT_MONTHLY_CALLS = 200;
@@ -48,6 +49,7 @@ export async function getUsage(): Promise<LlmUsage> {
 /** Why the LLM may not be used right now, or undefined when it may. */
 export async function llmBlocked(): Promise<string | undefined> {
   const [settings, usage] = await Promise.all([getSettings(), getUsage()]);
+  if (await adminPaused().catch(() => false)) return 'Déjà Vu is paused by a Jira admin';
   if (settings.llmEnabled === false) return 'the LLM is switched off in Déjà Vu settings';
   const cap = settings.llmMonthlyCalls ?? DEFAULT_MONTHLY_CALLS;
   if (usage.calls >= cap) return `this month's cap of ${cap} LLM calls is reached`;
