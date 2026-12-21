@@ -191,10 +191,15 @@ export function mapConfluencePage(page: any, site: string, cfg: MatchConfig): Ma
 
   let kind: DocKind = 'page';
   let subkind: string | undefined;
-  if (/^adr[- ]?\d+/i.test(title) || labels.includes('adr')) { kind = 'design'; subkind = 'adr'; }
-  else if (/^rfc\b/i.test(title) || labels.includes('rfc')) { kind = 'design'; subkind = 'rfc'; }
-  else if (/^runbook\b/i.test(title) || labels.includes('runbook')) { kind = 'runbook'; subkind = 'runbook'; }
-  else if (/^(postmortem|post-incident)/i.test(title) || labels.includes('postmortem')) { kind = 'postmortem'; subkind = 'postmortem'; }
+  // The title decides first: a postmortem labelled "runbook" (because it is about one) is still a postmortem.
+  if (/^adr[- ]?\d+/i.test(title)) { kind = 'design'; subkind = 'adr'; }
+  else if (/^rfc\b/i.test(title)) { kind = 'design'; subkind = 'rfc'; }
+  else if (/^runbook\b/i.test(title)) { kind = 'runbook'; subkind = 'runbook'; }
+  else if (/^(postmortem|post-incident)/i.test(title)) { kind = 'postmortem'; subkind = 'postmortem'; }
+  else if (labels.includes('adr')) { kind = 'design'; subkind = 'adr'; }
+  else if (labels.includes('rfc')) { kind = 'design'; subkind = 'rfc'; }
+  else if (labels.includes('runbook')) { kind = 'runbook'; subkind = 'runbook'; }
+  else if (labels.includes('postmortem')) { kind = 'postmortem'; subkind = 'postmortem'; }
   else if (labels.some((l) => ['design', 'architecture', 'system-design', 'capacity-plan', 'guide', 'database', 'data-model', 'service-catalog'].includes(l))) {
     kind = 'design'; subkind = labels.find((l) => ['capacity-plan', 'guide', 'service-catalog'].includes(l)) ?? 'design';
   }

@@ -1,6 +1,7 @@
 // Confluence page banner (item 15, living decisions): on a decision page (ADR, RFC, design, guide) whose stated
 // risk has come true since it was written. Silent on every other page and on decisions with no matching incident.
-// Also (item 16): on a proposal that brings back an idea the team rejected, what was rejected and why.
+// Also (item 16): on a proposal that brings back an idea the team rejected, what was rejected and why; and (item 17)
+// on a runbook, steps that went wrong before, old service names, and fixes to it.
 // Reads the stored decision health (computed when the page or a matching incident changes), filtered to the viewer.
 
 import React, { useEffect, useState } from 'react';
@@ -11,6 +12,7 @@ import { AskDejaVu } from './ask';
 import type { DecisionHealth } from '../core/revisit';
 import { headline } from '../core/reproposal';
 import type { Reproposal } from '../core/reproposal';
+import type { RunbookView } from '../core/runbook';
 
 type Health = DecisionHealth & { hidden: number };
 
@@ -19,18 +21,52 @@ const quote = xcss({ borderLeftWidth: 'border.width.selected', borderLeftStyle: 
 const App = () => {
   const [h, setH] = useState<Health | null>(null);
   const [rp, setRp] = useState<Reproposal | null>(null);
+  const [rb, setRb] = useState<RunbookView | null>(null);
   useEffect(() => {
-    call<{ health?: Health; reproposal?: Reproposal }>('getDecision').then((r) => { setH(r.health ?? null); setRp(r.reproposal ?? null); }).catch(() => setH(null));
+    call<{ health?: Health; reproposal?: Reproposal; runbook?: RunbookView }>('getDecision')
+      .then((r) => { setH(r.health ?? null); setRp(r.reproposal ?? null); setRb(r.runbook ?? null); })
+      .catch(() => setH(null));
   }, []);
   const showHealth = !!h && h.verdict !== 'quiet';
-  if (!showHealth && !rp) return null;
+  if (!showHealth && !rp && !rb) return null;
   return (
     <Stack space="space.200">
+      {rb ? <RunbookBanner r={rb} /> : null}
       {rp ? <ReproposalBanner r={rp} /> : null}
       {showHealth ? <DecisionBanner h={h!} /> : null}
     </Stack>
   );
 };
+
+/** Item 17: what history says about this runbook. Quotes are the incident's or postmortem's own words. */
+const RunbookBanner = ({ r }: { r: RunbookView }) => (
+  <SectionMessage appearance={r.level} title={`Déjà Vu: ${r.headline}`}>
+    <Stack space="space.150">
+      {r.harms.map((x) => (
+        <Stack key={x.source.key} space="space.075">
+          {x.step && x.stepText ? <Text><Strong>{`Step ${x.step} says:`}</Strong> {x.stepText}</Text> : null}
+          <Box xcss={quote}>
+            <Text size="small"><Link href={x.source.url} openNewTab>{x.source.title}</Link>{x.source.date ? ` (${x.source.date})` : ''}{`: "${x.quote}"`}</Text>
+          </Box>
+          {x.stillThere && x.token ? <Text size="small">{`"${x.token}" is still in ${x.step ? 'that step' : 'this page'}.`}</Text> : null}
+        </Stack>
+      ))}
+      {r.stale.map((n) => (
+        <Text key={n.from} size="small">
+          <Strong>{`${n.from} → ${n.to}`}</Strong>{`: renamed${n.on ? ` on ${n.on}` : ''}, and this page still says "${n.from}" ${n.count} time${n.count === 1 ? '' : 's'}. Commands that use the old name may no longer work. Source: `}<Link href={n.source.url} openNewTab>{n.source.title}</Link>
+        </Text>
+      ))}
+      {r.fixes.length ? (
+        <Stack space="space.075">
+          <Text size="small"><Strong>Fixes to this runbook</Strong></Text>
+          <RefList refs={r.fixes.map((f) => ({ key: f.key, title: f.title, url: f.url, status: f.done ? 'Done' : 'Open', note: f.done ? 'closed, but the step above is still here' : `open ${f.openDays} days` }))} />
+        </Stack>
+      ) : null}
+      <Text size="small" color="color.text.subtlest">{`From the incidents, postmortems and tickets that cite this runbook. Checked ${r.at.slice(0, 16).replace('T', ' ')} UTC, when it or something citing it last changed.`}</Text>
+      <AskDejaVu prompt="Is this runbook safe to follow? What went wrong when it was followed before, what was supposed to change, and what should be fixed on this page?" hint="Rovo reviews this runbook against its history." />
+    </Stack>
+  </SectionMessage>
+);
 
 /** Item 16: this proposal brings back an idea the team rejected. Facts about the rejection come from that page. */
 const ReproposalBanner = ({ r }: { r: Reproposal }) => (
