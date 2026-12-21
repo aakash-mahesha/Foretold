@@ -10,6 +10,8 @@ import { affectedBadges, clearBadge, computeBadge, isBadgeJob, queueBadges, runB
 import { analyse } from './services/triage';
 import { analyseDecision, isDecisionJob, refreshDecisionsFor, runDecisionJob } from './services/decisions';
 import { refreshRunbooksCitedBy } from './services/runbook';
+import { analyseChangeRisk } from './services/changerisk';
+import { isChangeRequest } from './core/changerisk';
 import { prefillReview } from './services/problems';
 import { countReport, syncKnownIssue } from './services/known';
 import { syncGuard } from './services/guard';
@@ -58,6 +60,8 @@ export async function onIssueEvent(event: any): Promise<void> {
     // Portal deflection: keep the published known issue current, and count a new incident that repeats one.
     if (stored) await syncKnownIssue(stored.doc).catch((e) => console.warn(`deja-vu: known issue ${key} sync failed`, e));
     if (analysis && String(event?.eventType ?? '').includes('created')) await countReport(analysis.result).catch(() => undefined);
+    // Change-risk memory (item 10): a change request's approvers see what history says about it.
+    if (stored && isChangeRequest(stored.doc)) await analyseChangeRisk(String(key), analysis?.result).catch((e) => console.warn(`deja-vu: change risk ${key} failed`, e));
     // Expert pings (only when an admin set triageNotify to "notify"; the default only suggests experts in the panel).
     if (analysis) await notifyExperts(String(key), analysis, String(event?.eventType ?? '').includes('created')).catch((e) => console.warn(`deja-vu: expert ping on ${key} failed`, e));
     // Workflow condition data: promises of this problem, and this item itself if it is a promise.
