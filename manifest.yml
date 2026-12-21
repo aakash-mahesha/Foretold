@@ -123,6 +123,8 @@ modules:
         - get-decisions
         - propose-problem
         - check-plan
+        - check-change
+        - check-deploy
 
   rovo:mcp:
     - key: deja-vu-mcp
@@ -132,6 +134,8 @@ modules:
         - find-related
         - get-followup-debt
         - get-decisions
+        - check-change
+        - check-deploy
 
   action:
     - key: get-evidence
@@ -230,6 +234,28 @@ modules:
           type: string
           required: false
           description: Numeric id of a decision page (ADR, RFC, design). Leave empty for the page being viewed, or for all decisions.
+    - key: check-change
+      name: Check a code change
+      function: check-change-fn
+      actionVerb: GET
+      description: Before a merge - does a diff break a rule the team wrote after an outage (guides, ADRs, runbooks), or resemble a past incident? Cites the incidents.
+      inputs:
+        diff:
+          title: Diff or code
+          type: string
+          required: true
+          description: A unified diff or the code or SQL to check, for example a migration.
+    - key: check-deploy
+      name: Check a deployment window
+      function: check-deploy-fn
+      actionVerb: GET
+      description: Before a deploy - is now a risky time for a service? Open or recent incidents, repeated failures, sale or freeze work in progress.
+      inputs:
+        service:
+          title: Service
+          type: string
+          required: true
+          description: Service name or alias, such as checkout-api.
     - key: check-plan
       name: Check planned work
       function: check-plan-fn
@@ -361,6 +387,10 @@ modules:
       handler: index.getTriageAction
     - key: get-decisions-fn
       handler: index.getDecisionsAction
+    - key: check-change-fn
+      handler: index.checkChangeAction
+    - key: check-deploy-fn
+      handler: index.checkDeployAction
     - key: check-plan-fn
       handler: index.checkPlanAction
     - key: propose-problem-fn

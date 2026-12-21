@@ -11,6 +11,7 @@ import { escalate, fixDidNotStick, followupDebt, linkAsRelated, related } from '
 import { decisionForViewer, listDecisions } from '../services/decisions';
 import { createProblem, proposalForViewer } from '../services/problems';
 import { planForViewer } from '../services/plan';
+import { checkChangeForUser, deployWindowForUser } from '../services/change';
 import { forViewer } from '../core/revisit';
 import { jira } from '../ingest/clients';
 
@@ -210,4 +211,20 @@ export async function checkPlanAction(payload: ActionPayload) {
     const r = await planForViewer({ issueKeys: keys?.length ? keys : undefined, sprintId: sprintId && /^\d+$/.test(sprintId) ? sprintId : undefined });
     return { scope: r.scope, risky: r.risky, total: r.items.length, items: r.items.filter((i) => i.risk !== 'none').map((i) => ({ key: i.key, title: i.title, url: i.url, risk: i.risk, flags: i.flags.map((f) => ({ kind: f.kind, text: f.text, keys: f.keys })) })), clear: r.items.filter((i) => i.risk === 'none').map((i) => i.key) };
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
+}
+
+/** Before a merge: does this diff break a rule the team wrote after an outage, or resemble an incident? */
+export async function checkChangeAction(payload: ActionPayload) {
+  const diff = str(payload.diff);
+  if (!diff) return { error: 'Paste the diff or the code to check.' };
+  try { return await checkChangeForUser(diff.slice(0, 20000)); }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
+}
+
+/** Before a deploy: is now a risky time for this service (open incident, recent failures, sale work in progress)? */
+export async function checkDeployAction(payload: ActionPayload) {
+  const service = str(payload.service);
+  if (!service) return { error: 'Which service? For example checkout-api.' };
+  try { return await deployWindowForUser(service); }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
 }
