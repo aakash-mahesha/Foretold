@@ -22,6 +22,10 @@ export interface Settings {
   llmMonthlyCalls?: number;
   /** Assumed minutes of meeting time one triage case takes when done in a triage meeting (for the board's estimate). Default 30. */
   triageMinutesPerCase?: number;
+  /** Occurrences after which Déjà Vu proposes a Problem record (JSM problem management). Default 3. */
+  problemThreshold?: number;
+  /** Comment the history on every new post-incident review (item 12). Default on. */
+  reviewPrefill?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = { jiraProjects: [], confluenceSpaces: [], entities: {} };
@@ -54,6 +58,8 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
   if (input.badgeEnabled !== undefined && typeof input.badgeEnabled !== 'boolean') return { ok: false, error: 'badgeEnabled must be true or false.' };
   if (input.llmEnabled !== undefined && typeof input.llmEnabled !== 'boolean') return { ok: false, error: 'llmEnabled must be true or false.' };
   if (input.triageMinutesPerCase !== undefined && !(Number.isInteger(input.triageMinutesPerCase) && input.triageMinutesPerCase >= 0 && input.triageMinutesPerCase <= 480)) return { ok: false, error: 'triageMinutesPerCase must be a whole number of minutes from 0 to 480.' };
+  if (input.problemThreshold !== undefined && !(Number.isInteger(input.problemThreshold) && input.problemThreshold >= 2 && input.problemThreshold <= 50)) return { ok: false, error: 'problemThreshold must be a whole number from 2 to 50.' };
+  if (input.reviewPrefill !== undefined && typeof input.reviewPrefill !== 'boolean') return { ok: false, error: 'reviewPrefill must be true or false.' };
   if (input.llmMonthlyCalls !== undefined && !(Number.isInteger(input.llmMonthlyCalls) && input.llmMonthlyCalls >= 0 && input.llmMonthlyCalls <= 100000)) return { ok: false, error: 'llmMonthlyCalls must be a whole number from 0 to 100000.' };
   const entities: Settings['entities'] = {};
   for (const [name, e] of Object.entries<any>(input.entities ?? {})) {
@@ -73,6 +79,8 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
       llmEnabled: input.llmEnabled === false ? false : undefined,
       llmMonthlyCalls: input.llmMonthlyCalls,
       triageMinutesPerCase: input.triageMinutesPerCase,
+      problemThreshold: input.problemThreshold,
+      reviewPrefill: input.reviewPrefill === false ? false : undefined,
     },
   };
 }

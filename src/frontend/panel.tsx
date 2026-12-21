@@ -3,13 +3,14 @@
 
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Button, Heading, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
+  Button, Heading, Inline, LineChart, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition,
   SectionMessage, Spinner, Stack, Strong, Text, User, UserPicker,
 } from '@forge/react';
 import { call } from './call';
 import { AskDejaVu } from './ask';
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
 import type { Expert, ExpertResponse, FixDraft, TriageBrief, TriageCase } from '../core/triage';
+import type { ProblemProposal } from '../core/problem';
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
@@ -186,6 +187,113 @@ function Triage() {
   );
 }
 
+/** JSM problem management: propose a Problem once the same incident has happened N times, or link to the existing one. */
+function ProblemCard({ issueKey }: { issueKey: string }) {
+  const [p, setP] = useState<ProblemProposal | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ kind: 'success' | 'error'; text: string; url?: string } | null>(null);
+  const load = () => { call<{ proposal?: ProblemProposal }>('getProblem').then((r) => setP(r.proposal ?? null)).catch(() => setP(null)); };
+  useEffect(load, []);
+  if (!p || p.state === 'below-threshold' || p.state === 'not-an-incident') return null;
+
+  const create = async () => {
+    setBusy(true);
+    const r = await call<{ key?: string; url?: string; linked?: string[]; error?: string }>('createProblem');
+    setBusy(false); setConfirm(false);
+    setDone(r.error ? { kind: 'error', text: r.error } : { kind: 'success', text: `Created ${r.key} and linked ${r.linked?.length ?? 0} incidents to it.`, url: r.url });
+    if (!r.error) load();
+  };
+  const link = async () => {
+    setBusy(true);
+    const r = await call<{ key?: string; linked?: string[]; error?: string }>('linkToProblem');
+    setBusy(false);
+    setDone(r.error ? { kind: 'error', text: r.error } : { kind: 'success', text: `Linked ${r.linked?.join(', ')} to ${r.key}.` });
+    if (!r.error) load();
+  };
+
+  return (
+    <Section title="Problem management">
+      {done ? <SectionMessage appearance={done.kind}><Text>{done.text} {done.url ? <Link href={done.url} openNewTab>Open it</Link> : null}</Text></SectionMessage> : null}
+      {p.state === 'linked' && p.existing ? (
+        <Stack space="space.100">
+          <Inline space="space.100" alignBlock="center" shouldWrap>
+            <Text>Known problem:</Text>
+            <Link href={p.existing.url} openNewTab>{`${p.existing.key} ${p.existing.title}`}</Link>
+            <Lozenge appearance={p.existing.done ? 'success' : 'inprogress'}>{p.existing.status}</Lozenge>
+          </Inline>
+          {p.existing.done ? <Text size="small">That problem is closed, but the failure came back: consider reopening it.</Text> : null}
+          {p.unlinked.length ? <Button isDisabled={busy} onClick={link}>{`Link ${p.unlinked.join(', ')} to ${p.existing.key}`}</Button> : <Text size="small" color="color.text.subtlest">Every occurrence is linked to it.</Text>}
+        </Stack>
+      ) : p.draft ? (
+        <SectionMessage appearance="discovery" title={`This is occurrence ${p.occurrence}: time for a Problem record`}>
+          <Stack space="space.100">
+            <Text>{`It has happened ${p.occurrence} times (Déjà Vu proposes a Problem from ${p.threshold}). A Problem links all ${p.draft.incidents.length} incidents and holds the root-cause work, so the next occurrence is not treated as new.`}</Text>
+            <Text><Strong>{p.draft.summary}</Strong></Text>
+            {preview ? p.draft.sections.map((sec) => (
+              <Stack key={sec.heading} space="space.025">
+                <Text size="small"><Strong>{sec.heading}</Strong></Text>
+                {sec.lines.map((l, i) => <Text key={i} size="small">{`• ${l}`}</Text>)}
+              </Stack>
+            )) : null}
+            <Inline space="space.100" shouldWrap>
+              <Button appearance="primary" isDisabled={busy} onClick={() => setConfirm(true)}>{`Create Problem and link ${p.draft.incidents.length} incidents`}</Button>
+              <Button appearance="subtle" onClick={() => setPreview(!preview)}>{preview ? 'Hide draft' : 'Preview draft'}</Button>
+            </Inline>
+          </Stack>
+        </SectionMessage>
+      ) : null}
+      <ModalTransition>
+        {confirm && p.draft ? (
+          <Modal onClose={() => setConfirm(false)}>
+            <ModalHeader><ModalTitle>Create this Problem?</ModalTitle></ModalHeader>
+            <ModalBody>
+              <Text>{`Déjà Vu will create a Problem in ${issueKey.split('-')[0]} as you, titled "${p.draft.summary}", and link ${p.draft.incidents.join(', ')} to it ("causes"). The description lists the incidents, fixes, open promises and decisions, each with its link.`}</Text>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setConfirm(false)}>Cancel</Button>
+              <Button appearance="primary" isDisabled={busy} onClick={create}>Create Problem</Button>
+            </ModalFooter>
+          </Modal>
+        ) : null}
+      </ModalTransition>
+    </Section>
+  );
+}
+
+/** Portal deflection: publish this incident to the customer portal as a known issue (adds the label known-issue). */
+function PortalToggle() {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => { call<{ published?: boolean }>('getPublished').then((r) => setOn(!!r.published)).catch(() => setOn(null)); }, []);
+  if (on === null) return null;
+  const flip = async () => {
+    setBusy(true);
+    const r = await call<{ ok?: boolean; error?: string }>('setPublished', { on: !on });
+    setBusy(false);
+    if (r.error) return setMsg(r.error);
+    setOn(!on);
+    setMsg(!on ? 'Published: customers see it on the portal request form within a minute.' : 'Removed from the portal.');
+  };
+  return (
+    <Inline space="space.100" alignBlock="center" shouldWrap>
+      <Button isDisabled={busy} onClick={flip}>{on ? 'Remove from customer portal' : 'Show on customer portal as a known issue'}</Button>
+      <Text size="small" color="color.text.subtlest">{msg ?? (on ? 'Customers see the title, the workaround section and the report count.' : 'Customers raising the same problem see it and its workaround instead of opening another request.')}</Text>
+    </Inline>
+  );
+}
+
+/** How soon the problem came back after each occurrence: a falling line means it returns faster. */
+function ComebackChart({ res }: { res: RelatedResult }) {
+  const all = [...res.recurrence.items.map((h) => ({ key: h.key, at: h.occurredAt })), { key: res.query.key, at: res.query.occurredAt }]
+    .sort((a, b) => a.at.localeCompare(b.at));
+  const data = all.slice(1).map((x, i) => ({ occurrence: x.key, days: Math.round((Date.parse(x.at) - Date.parse(all[i].at)) / 86_400_000), series: 'Days since the previous occurrence' }));
+  if (data.length < 2) return null;
+  return <LineChart data={data} xAccessor="occurrence" yAccessor="days" colorAccessor="series" title="Days between occurrences" height={180} hideMenu />;
+}
+
 const App = () => {
   const [res, setRes] = useState<RelatedResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -255,9 +363,14 @@ const App = () => {
         <SectionMessage appearance="information" title="No earlier incident with the same cause"><Text>Related history, if any, is listed below.</Text></SectionMessage>
       ) : null}
 
+      {rec.items.length >= 2 ? <ComebackChart res={res} /> : null}
+
       <AskDejaVu facts={{ key: res.query.key, mode: res.query.kind === 'incident' ? 'incident' : 'other', priorRepeats: rec.items.length, openPromises: promised.length }} />
 
       {rec.count || res.debt.length ? <Triage /> : null}
+
+      {res.query.kind === 'incident' && rec.count ? <ProblemCard issueKey={res.query.key} /> : null}
+      {res.query.kind === 'incident' ? <PortalToggle /> : null}
 
       {promised.length ? (
         <Section title="Open follow-up debt">

@@ -9,6 +9,8 @@ import { SqlIndex, badgeStore, ensureSchema } from './store/sql';
 import { affectedBadges, clearBadge, computeBadge, isBadgeJob, queueBadges, runBadgeJob } from './services/badge';
 import { analyse } from './services/triage';
 import { analyseDecision, isDecisionJob, refreshDecisionsFor, runDecisionJob } from './services/decisions';
+import { prefillReview } from './services/problems';
+import { countReport, syncKnownIssue } from './services/known';
 import { indexIssue, indexPage, runCrawl, startCrawl } from './ingest/indexer';
 import type { CrawlJob } from './ingest/indexer';
 import { crawlIsLive, getSettings, getStatus } from './store/settings';
@@ -44,8 +46,13 @@ export async function onIssueEvent(event: any): Promise<void> {
     await computeBadge(id).catch((e) => console.error(`deja-vu: badge ${key} failed`, e));
     const [stored] = await new SqlIndex().load([id]);
     if (stored) await queueBadges({ ids: (await affectedBadges(stored)).filter((x) => x !== id) });
+    // A new post-incident review starts from the history of the incident it reviews (once; admin can turn it off).
+    if (stored?.doc.kind === 'postmortem') { await prefillReview(stored.doc).catch((e) => console.error(`deja-vu: review pre-fill ${key} failed`, e)); return; }
     // The stored analysis the panel shows (match + triage brief). Made here, on create or change, never on a view.
     const analysis = await analyse(String(key), { brief: true }).catch((e) => { console.error(`deja-vu: analysis of ${key} failed`, e); return undefined; });
+    // Portal deflection: keep the published known issue current, and count a new incident that repeats one.
+    if (stored) await syncKnownIssue(stored.doc).catch((e) => console.warn(`deja-vu: known issue ${key} sync failed`, e));
+    if (analysis && String(event?.eventType ?? '').includes('created')) await countReport(analysis.result).catch(() => undefined);
     // A new or changed incident can change what a decision page's banner says: re-check the decisions it matched.
     if (analysis?.result.query.kind === 'incident') {
       await refreshDecisionsFor(analysis.result.background.filter((h) => h.kind === 'design' && h.id.startsWith('conf:')).map((h) => h.key));
