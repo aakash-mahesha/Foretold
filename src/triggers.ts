@@ -8,6 +8,7 @@ import { kvs } from '@forge/kvs';
 import { SqlIndex, badgeStore, ensureSchema } from './store/sql';
 import { affectedBadges, clearBadge, computeBadge, isBadgeJob, queueBadges, runBadgeJob } from './services/badge';
 import { analyse } from './services/triage';
+import { analyseDecision, isDecisionJob, refreshDecisionsFor, runDecisionJob } from './services/decisions';
 import { indexIssue, indexPage, runCrawl, startCrawl } from './ingest/indexer';
 import type { CrawlJob } from './ingest/indexer';
 import { crawlIsLive, getSettings, getStatus } from './store/settings';
@@ -44,7 +45,11 @@ export async function onIssueEvent(event: any): Promise<void> {
     const [stored] = await new SqlIndex().load([id]);
     if (stored) await queueBadges({ ids: (await affectedBadges(stored)).filter((x) => x !== id) });
     // The stored analysis the panel shows (match + triage brief). Made here, on create or change, never on a view.
-    await analyse(String(key), { brief: true }).catch((e) => console.error(`deja-vu: analysis of ${key} failed`, e));
+    const analysis = await analyse(String(key), { brief: true }).catch((e) => { console.error(`deja-vu: analysis of ${key} failed`, e); return undefined; });
+    // A new or changed incident can change what a decision page's banner says: re-check the decisions it matched.
+    if (analysis?.result.query.kind === 'incident') {
+      await refreshDecisionsFor(analysis.result.background.filter((h) => h.kind === 'design' && h.id.startsWith('conf:')).map((h) => h.key));
+    }
   } catch (e) { console.error(`deja-vu: issue ${key} event failed`, e); }
 }
 
@@ -52,14 +57,19 @@ export async function onIssueEvent(event: any): Promise<void> {
 export async function onPageEvent(event: any): Promise<void> {
   const id: string | undefined = event?.content?.id;
   if (!id) return;
-  try { const outcome = await indexPage(String(id), event?.content?.space?.key); if (outcome === 'written') console.info(`deja-vu: indexed page ${id}`); }
-  catch (e) { console.error(`index page ${id} failed`, e); }
+  try {
+    const outcome = await indexPage(String(id), event?.content?.space?.key);
+    if (outcome !== 'written') return;
+    console.info(`deja-vu: indexed page ${id}`);
+    await analyseDecision(String(id)); // stores the banner's decision health when the page is a decision
+  } catch (e) { console.error(`index page ${id} failed`, e); }
 }
 
 /** Queue consumer: one crawl step or one badge pass (both resume themselves when they run out of time). */
 export async function indexWorker(event: any): Promise<void> {
   const job = event?.body ?? event;
   if (isBadgeJob(job)) return runBadgeJob(job);
+  if (isDecisionJob(job)) return runDecisionJob(job);
   await runCrawl(job as CrawlJob);
 }
 
