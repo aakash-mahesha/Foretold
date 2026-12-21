@@ -46,6 +46,8 @@ const FEATURE_MIN = {
   meetingSoftPrecision: 1, // without AI, a "possibly" ticket shown is the right one
   meetingJudgeParseOk: 1, // the judge's answer is read, and keys it was not offered are refused
   runbookHealthAccuracy: 1, // the 4 seeded runbooks: harmful step still there (+ its closed fix), renamed service, open fix, nothing
+  changeRiskLevelAccuracy: 1, // the 6 seeded change requests get the level in the frozen answer key (3 high, 1 medium, 2 low incl. a safe look-alike)
+  changeRiskCiteRecall: 1, // each must-cite group (rule + incident, decision + open promise + incident, harm story, …) is cited
 };
 const FEATURE_MAX = {
   decisionForbiddenIncidents: 0, // look-alike incidents (e.g. the PayRail outage) on a decision banner
@@ -55,6 +57,8 @@ const FEATURE_MAX = {
   meetingSoftOnNewWork: 0, // without AI, new action items (with look-alike tickets nearby) get no "possibly" ticket
   meetingOtherPages: 0, // pages read as meeting notes with open tasks besides the 3 seeded ones
   runbookRenameFacts: 1, // "X renamed to Y" facts accepted from pages: only the real service rename (order-worker -> order-pipeline)
+  changeRiskForbiddenCites: 0, // incidents a change must not be blamed for (the safe index: the lock incidents; scaling: the PayRail outages)
+  changeRiskNotDetected: 0, // seeded change requests not recognised as change requests
 };
 
 const file = path.join(import.meta.dirname, 'results.json');

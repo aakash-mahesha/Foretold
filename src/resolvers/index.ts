@@ -23,6 +23,7 @@ import { planForViewer } from '../services/plan';
 import { buildFacts, insightsForViewer } from '../services/insights';
 import { checkPromiseAgeing, lastAgeingRun } from '../services/ageing';
 import { allRules } from '../services/change';
+import { analyseChangeRisk, changeRiskForViewer } from '../services/changerisk';
 import { approvalForViewer, approve, dismiss } from '../services/approval';
 import { notifyScrumMaster } from '../services/notify';
 
@@ -103,6 +104,22 @@ resolver.define('respondToTriage', async ({ payload, context }) => {
     if (answer === 'same') await notifyScrumMaster(key, c).catch((e) => console.warn(`deja-vu: scrum master ping on ${key} failed`, e));
     return { case: c, draft };
   } catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+/** Change-risk card (item 10): what history says about this change request, as the viewer may see it. Read only. */
+resolver.define('getChangeRisk', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return { risk: (await changeRiskForViewer(key)) ?? null }; }
+  catch (e: any) { console.warn('getChangeRisk failed', e); return { risk: null }; }
+});
+
+/** Change-risk card "Re-check": assess again now (the issue's match is reused). */
+resolver.define('recheckChangeRisk', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { await analyseChangeRisk(key); return { risk: (await changeRiskForViewer(key)) ?? null }; }
+  catch (e: any) { console.error('recheckChangeRisk failed', e); return { error: String(e?.message ?? e) }; }
 });
 
 /** Approval card: defaults, the draft, the target project's sprints and what the viewer may do. Read only. */

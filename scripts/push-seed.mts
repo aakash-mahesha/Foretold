@@ -30,7 +30,7 @@ type State = { users: Record<string, string>; fields: Record<string, string>; is
 const world = JSON.parse(fs.readFileSync(path.join(SEED, 'world.json'), 'utf8'));
 const RENAME_DATE = world.services['order-pipeline'].renamedOn as string;
 const PAGE_KINDS = new Set(['section', 'page', 'postmortem']);
-const ISSUE_KINDS = new Set(['incident', 'epic', 'story', 'task', 'action']);
+const ISSUE_KINDS = new Set(['incident', 'epic', 'story', 'task', 'action', 'change']);
 
 // ---------- corpus parsing ----------
 
@@ -279,8 +279,12 @@ async function ensureProjects(st: State) {
   }
 }
 
+// JSM's own "Planned start" field on Change requests (found, never created; only set where the Change screen has it).
+let plannedStartField: string | undefined;
+
 async function ensureFields(st: State) {
   const all = await api('GET', '/rest/api/3/field');
+  plannedStartField = all.find((x: any) => x.name === 'Planned start' && x.custom)?.id;
   for (const name of ['Occurred at', 'Resolved at']) {
     if (st.fields[name]) continue;
     const f = all.find((x: any) => x.name === name && x.custom) ?? await api('POST', '/rest/api/3/field', { name, type: 'com.atlassian.jira.plugin.system.customfieldtypes:datetime', searcherKey: 'com.atlassian.jira.plugin.system.customfieldtypes:datetimerange', description: 'When the incident or work actually happened (seeded data cannot be backdated)' });
@@ -309,6 +313,7 @@ function issueTypeFor(st: State, it: Item): { project: string; typeId: string } 
   };
   if (k === 'incident') return pick(world.projects.jsm.key, '[System] Incident', 'Incident');
   if (k === 'postmortem') return pick(world.projects.jsm.key, '[System] Post-incident review', 'Post-incident review');
+  if (k === 'change') return pick(world.projects.jsm.key, 'Change', '[System] Change');
   if (k === 'epic') return pick(world.projects.jira.key, 'Epic');
   if (k === 'story') return pick(world.projects.jira.key, 'Story');
   return pick(world.projects.jira.key, 'Task');
@@ -326,6 +331,7 @@ function headerLine(it: Item): string {
   } else {
     parts.push(`**Created:** ${s(m, 'date')!.slice(0, 10)} by ${person(s(m, 'reporter'))}`);
     if (s(m, 'due')) parts.push(`**Due:** ${s(m, 'due')}`);
+    if (s(m, 'planned')) parts.push(`**Planned start:** ${fmtDate(s(m, 'planned')!)}`);
   }
   parts.push('seeded demo data');
   return parts.join(' · ');
@@ -377,6 +383,7 @@ async function createIssue(st: State, it: Item, resolve: Resolver, summary = s(i
   if (s(m, 'parent') && st.items[s(m, 'parent')!]?.key) fields.parent = { key: st.items[s(m, 'parent')!].key };
   fields[st.fields['Occurred at']] = jiraDate(s(m, 'date')!);
   if (s(m, 'resolved')) fields[st.fields['Resolved at']] = jiraDate(s(m, 'resolved')!);
+  if (s(m, 'planned') && plannedStartField) fields[plannedStartField] = jiraDate(s(m, 'planned')!);
   let res;
   try { res = await api('POST', '/rest/api/3/issue', { fields }); }
   catch (e: any) {
