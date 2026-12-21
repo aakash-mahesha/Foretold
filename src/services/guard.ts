@@ -44,7 +44,8 @@ export async function syncGuard(promiseKey: string): Promise<void> {
   const memo = `guard:${promiseKey}`;
   const before = await kvs.get<{ repeating: boolean; repeats: string[] }>(memo);
   if (before && before.repeating === g.repeating && before.repeats.join() === g.repeats.join()) return;
-  if (g.repeating) await jira.setProperty(promiseKey, GUARD_PROPERTY, { repeating: true, repeats: g.repeats });
+  // Only the flag: issue properties are readable by anyone who can view the issue, so no other issue keys go in it.
+  if (g.repeating) await jira.setProperty(promiseKey, GUARD_PROPERTY, { repeating: true });
   else if (before?.repeating) await jira.deleteProperty(promiseKey, GUARD_PROPERTY);
   await kvs.set(memo, g);
   console.info(`deja-vu: guard ${promiseKey}: ${g.repeating ? `came back while open (${g.repeats.join(', ')})` : 'clear'}`);

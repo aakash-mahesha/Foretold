@@ -145,8 +145,15 @@ resolver.define('getPlan', async ({ payload, context }) => {
 /** Portal request form: published known issues only (an agent chose to show each one), no internal keys. */
 resolver.define('getKnownIssues', async ({ context }) => {
   try {
-    const project = (context as any)?.extension?.project?.key as string | undefined;
-    return { items: (await listKnownIssues(project)).map(forPortal) };
+    const ext: any = (context as any)?.extension ?? {};
+    const project = (ext.project?.key ?? ext.portal?.projectKey ?? ext.serviceDesk?.projectKey) as string | undefined;
+    const all = await listKnownIssues(project);
+    // Without the portal's project, show known issues only when they all belong to one project: never another desk's.
+    if (!project && new Set(all.map((k) => k.project)).size > 1) {
+      console.warn('deja-vu: portal context has no project and known issues span several projects; showing none');
+      return { items: [] };
+    }
+    return { items: all.map(forPortal) };
   } catch (e: any) { console.warn('getKnownIssues failed', e); return { items: [] }; }
 });
 
