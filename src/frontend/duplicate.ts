@@ -10,12 +10,17 @@ import { call } from './call';
 let original: string | undefined; // the Summary help text before Déjà Vu changed it
 let lastAsked = '';
 
+// Browser-console lines (prefix "Déjà Vu duplicate warning") show how far it got: loaded, field change seen, answer.
+const log = (...a: unknown[]) => console.info('Déjà Vu duplicate warning:', ...a);
+
 uiModificationsApi.onInit(({ api }) => {
   original = api.getFieldById('summary')?.getDescription() ?? '';
+  log('loaded in the Create dialog', { hasSummary: !!api.getFieldById('summary'), hasDescription: !!api.getFieldById('description') });
 }, () => ['summary']);
 
 uiModificationsApi.onChange(async ({ api, change }) => {
   const changed = change.current?.getId();
+  log('field changed', changed);
   if (changed !== 'summary' && changed !== 'description') return;
   const summaryField = api.getFieldById('summary');
   if (!summaryField) return;
@@ -27,6 +32,7 @@ uiModificationsApi.onChange(async ({ api, change }) => {
   const ask = JSON.stringify([summary, description, issueTypeName]);
   if (ask === lastAsked) return;
   lastAsked = ask;
-  const r = await call<{ hint?: { text: string } }>('getDuplicateHint', { summary, description, issueTypeName }).catch(() => undefined);
+  const r = await call<{ hint?: { text: string } }>('getDuplicateHint', { summary, description, issueTypeName }).catch((e) => { log('call failed', e); return undefined; });
+  log(r?.hint ? 'hint shown' : 'no hint');
   summaryField.setDescription(r?.hint?.text ?? original ?? '');
 }, () => ['summary']);

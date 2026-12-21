@@ -7,7 +7,7 @@
 // Every banner opens expanded; ▴ minimises it to its title (until the page is reloaded), ▾ expands it again.
 
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { BarChart, Box, Button, Inline, Link, Lozenge, SectionMessage, Stack, Strong, Text, xcss } from '@forge/react';
+import ForgeReconciler, { BarChart, Box, Button, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, SectionMessage, Stack, Strong, Text, xcss } from '@forge/react';
 import { call } from './call';
 import { RefList } from './refs';
 import { AskDejaVu } from './ask';
@@ -45,15 +45,17 @@ const App = () => {
   const [rp, setRp] = useState<Reproposal | null>(null);
   const [rb, setRb] = useState<RunbookView | null>(null);
   const [mt, setMt] = useState<Meeting | null>(null);
+  const [paused, setPaused] = useState(false);
   useEffect(() => {
-    call<{ health?: Health; reproposal?: Reproposal; runbook?: RunbookView; meeting?: Meeting }>('getDecision')
-      .then((r) => { setH(r.health ?? null); setRp(r.reproposal ?? null); setRb(r.runbook ?? null); setMt(r.meeting ?? null); })
+    call<{ health?: Health; reproposal?: Reproposal; runbook?: RunbookView; meeting?: Meeting; paused?: boolean }>('getDecision')
+      .then((r) => { setH(r.health ?? null); setRp(r.reproposal ?? null); setRb(r.runbook ?? null); setMt(r.meeting ?? null); setPaused(r.paused === true); })
       .catch(() => setH(null));
   }, []);
   const showHealth = !!h && h.verdict !== 'quiet';
   if (!showHealth && !rp && !rb && !mt) return null;
   return (
     <Stack space="space.200">
+      {paused ? <Text size="small" color="color.text.warning">Déjà Vu is paused by an admin: showing saved results; nothing new is analysed until it is resumed.</Text> : null}
       {mt ? <MeetingBanner m={mt} /> : null}
       {rb ? <RunbookBanner r={rb} /> : null}
       {rp ? <ReproposalBanner r={rp} /> : null}
@@ -187,10 +189,15 @@ const DecisionBanner = ({ h }: { h: Health }) => {
         ) : null}
         {h.nextStep ? <Text size="small"><Strong>What this page said to do then:</Strong> {h.nextStep}</Text> : null}
         <Inline space="space.100" alignBlock="center" shouldWrap>
-          <Button appearance="subtle" onClick={() => setOpen(!open)}>{open ? 'Hide details' : 'Show details'}</Button>
+          <Button appearance="subtle" onClick={() => setOpen(true)}>Show details</Button>
           <AskDejaVu prompt={`Should we revisit the decision "${h.page.title}"? Which incidents since it was written match its stated risk, which revisit conditions are met, and what should we do now?`} hint="Rovo explains what changed since this decision and what to do." />
         </Inline>
-        {open ? (
+        {/* Details open in a pop-up: the banner area has a fixed height and does not scroll. */}
+        <ModalTransition>
+          {open ? (
+            <Modal onClose={() => setOpen(false)} width="large">
+              <ModalHeader><ModalTitle>{h.page.title}</ModalTitle></ModalHeader>
+              <ModalBody>
           <Stack space="space.150">
             <BarChart data={h.byQuarter} xAccessor="quarter" yAccessor="incidents" title="Incidents matching this page's risk, per quarter" height={220} hideMenu />
             {h.incidents.map((i) => (
@@ -205,7 +212,11 @@ const DecisionBanner = ({ h }: { h: Health }) => {
             {manual.length ? <Text size="small" color="color.text.subtlest">{`Not checked automatically (no number to compare): ${manual.map((c) => c.text).join('; ')}.`}</Text> : null}
             <Text size="small" color="color.text.subtlest">{`Checked ${h.at.slice(0, 16).replace('T', ' ')} UTC, when this page or a matching incident last changed.`}</Text>
           </Stack>
-        ) : null}
+              </ModalBody>
+              <ModalFooter><Button appearance="primary" onClick={() => setOpen(false)}>Close</Button></ModalFooter>
+            </Modal>
+          ) : null}
+        </ModalTransition>
       </Stack>
     </Banner>
   );
