@@ -16,6 +16,8 @@ import { problemHistory } from '../services/history';
 import { createProblem, linkToProblem, proposalForViewer } from '../services/problems';
 import { forPortal, isPublished, listKnownIssues, setPublished } from '../services/known';
 import { planForViewer } from '../services/plan';
+import { insightsForViewer } from '../services/insights';
+import { allRules } from '../services/change';
 
 const resolver = new Resolver();
 const index = new SqlIndex();
@@ -116,6 +118,15 @@ resolver.define('linkToProblem', async ({ context }) => {
   if (!key) return { error: 'No issue in context.' };
   try { return await linkToProblem(key, accountOf(context)); }
   catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+// ---------- insights page ----------
+
+resolver.define('getInsights', async ({ payload }) => {
+  try {
+    const [insights, rules] = await Promise.all([insightsForViewer(payload?.refresh === true), allRules().catch(() => [])]);
+    return { insights: { ...insights, rules } };
+  } catch (e: any) { console.error('getInsights failed', e); return { error: String(e?.message ?? e) }; }
 });
 
 // ---------- sprint / backlog memory ----------
