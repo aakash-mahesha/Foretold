@@ -95,6 +95,16 @@ modules:
       description: When a repeat incident is resolved, comments the promises still open and the drafted follow-up ticket.
       function: guard-note-fn
 
+  # Duplicate warning on the create screen (item 3): one line of help text under Summary in the Create dialog.
+  # Active only where an admin turned it on (admin page), which registers it over the UI modifications REST API.
+  jira:uiModifications:
+    - key: deja-vu-duplicate-warning
+      title: Déjà Vu duplicate warning
+      resource: duplicate
+      resolver:
+        function: resolver
+      render: native
+
   jira:adminPage:
     - key: deja-vu-admin
       resource: admin
@@ -454,6 +464,8 @@ resources:
     path: src/frontend/portal.tsx
   - key: plan
     path: src/frontend/plan.tsx
+  - key: duplicate
+    path: src/frontend/duplicate.ts
   - key: agent-prompt
     path: src/agent
 
@@ -462,6 +474,10 @@ permissions:
     - read:jira-work
     - write:jira-work
     - read:jira-user
+    # Required by Jira for any app that adds to the Create dialog (UI modifications, item 3), together with
+    # read:jira-work, write:jira-work and read:jira-user. Used only to register and remove the duplicate warning.
+    - manage:jira-configuration
+    - manage:jira-project
     # Scrum master approval (Jira Software): list the fix project's scrum boards and sprints, add the ticket to a sprint.
     - read:board-scope:jira-software
     - read:project:jira

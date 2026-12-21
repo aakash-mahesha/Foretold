@@ -11,6 +11,7 @@ interface AdminData {
   audit: { at: string; account_id: string; action: string; target: string }[];
   badgeEnabled: boolean;
   ageing?: AgeingRun;
+  duplicateWarning?: { id: string; projects: string[]; contexts: number; at: string } | null;
   llm?: { enabled: boolean; cap: number; usage?: { month: string; calls: number; inputTokens: number; outputTokens: number; credits: number; refused: number } };
 }
 
@@ -55,6 +56,11 @@ const App = () => {
     setMsg({ ok: true, text: 'Checking promises…' });
     const r = await call<{ ok?: boolean; error?: string; ageing?: AgeingRun }>('checkPromiseAgeingNow');
     setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: `Promise check done: ${r.ageing?.aged.length ?? 0} aged, ${r.ageing?.alerted.length ?? 0} alerted.` });
+    load();
+  };
+  const setDuplicate = async (enabled: boolean) => {
+    const r = await call<{ state?: { projects: string[]; contexts: number } | null; error?: string }>('setDuplicateWarning', { enabled });
+    setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: r.state ? `Create-screen warning on for ${r.state.projects.join(', ')} (${r.state.contexts} issue types).` : 'Create-screen warning turned off.' });
     load();
   };
   const toggleBadge = async () => {
@@ -110,6 +116,16 @@ const App = () => {
         <Text size="small">Weekly, with the digest: open action items at least "promiseAlertDays" old (default 90) whose problem has happened again since they were opened. "suggest" (default): listed here only. "notify": also one comment on the item mentioning its assignee (only if they can open it), again only after a new repeat, at most 10 a week; it says the age and how many times the problem came back, nothing else. "off": nothing. Set "promiseAlerts" below.</Text>
         <Inline space="space.100">
           <Button onClick={checkAgeing}>Check now</Button>
+        </Inline>
+      </Stack>
+
+      <Stack space="space.100">
+        <Heading size="small">Duplicate warning on the create screen</Heading>
+        <Text>{data.duplicateWarning ? `On for ${data.duplicateWarning.projects.join(', ')} (${data.duplicateWarning.contexts} issue types), since ${data.duplicateWarning.at.slice(0, 10)}.` : 'Off.'}</Text>
+        <Text size="small">When someone leaves the Summary or Description field in the Create dialog, Déjà Vu checks the history and writes one line under Summary if the issue looks like an earlier one ("this may be a repeat of OPS-23 …", or "possibly already tracked as FERN-24 …"). It only names issues that person can open, never changes a field, and uses no AI. It applies to the projects in "jiraProjects". This feature is why the app asks for the Jira permissions "manage:jira-configuration" and "manage:jira-project": Jira requires them for any app that adds to the Create dialog. Déjà Vu uses them only to turn this warning on and off.</Text>
+        <Inline space="space.100">
+          <Button onClick={() => setDuplicate(true)}>{data.duplicateWarning ? 'Update projects' : 'Turn on'}</Button>
+          {data.duplicateWarning ? <Button appearance="subtle" onClick={() => setDuplicate(false)}>Turn off</Button> : null}
         </Inline>
       </Stack>
 
