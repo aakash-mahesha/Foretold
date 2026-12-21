@@ -18,11 +18,15 @@ import { badgeFacts, badgeText, computeBadgeData } from '../src/core/badge';
 import { detectFixDidNotStick } from '../src/core/stick';
 import { buildEvidence } from '../src/core/evidence';
 import type { EvidencePack } from '../src/core/evidence';
+import { areaActivity, rankExperts } from '../src/core/people';
+import { interimExperts } from '../src/core/triage';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 const VERBOSE = args.includes('--verbose');
 const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : undefined;
+// --responders "Name A,Name B": try the people graph with responders that are not (yet) in seed/settings.json.
+const RESPONDERS = args.includes('--responders') ? args[args.indexOf('--responders') + 1].split(',').map((x) => x.trim()) : undefined;
 const CACHE = path.join(ROOT, 'eval', '.cache.json');
 
 const SITE = (process.env.ATL_SITE ?? '').replace(/\/$/, '');
@@ -132,6 +136,10 @@ async function main() {
     ...p.fixDidNotStick.flatMap((x) => x.keys),
     ...p.suggestedActions.filter((a) => a.action !== 'read').flatMap((a) => a.target.split(/,\s*/)),
   ];
+  // Experts (people graph): for each repeat incident, is the person who really handled it ranked 1st / in the top 2?
+  // The ranking only sees older items, so it is predicting that person. interimExperts is scored the same way as a baseline.
+  const ex = { total: 0, top1: 0, top2: 0, baseTop1: 0, baseTop2: 0 };
+  const exRows: { qid: string; truth: string; graph: string[]; baseline: string[] }[] = [];
   const scoreStick = (qid: string, family: keyof typeof stick, expected: Set<string>, got: Set<string>) => {
     const t = stick[family];
     const missed = [...expected].filter((x) => !got.has(x)), extra = [...got].filter((x) => !expected.has(x));
@@ -225,6 +233,23 @@ async function main() {
     }
     if (problems.length) evRows.push({ qid, problems });
 
+    const handler = q.doc.assignee?.name;
+    if (cluster && q.doc.kind === 'incident' && earlier.length && handler) {
+      const area = await areaActivity(res, index, { asOf: q.doc.occurredAt });
+      const graph = rankExperts(res, { area, asOf: q.doc.occurredAt, responders: RESPONDERS ?? settings.triageResponders }).map((e) => e.name);
+      const baseline = interimExperts(pack, Date.parse(q.doc.occurredAt)).map((e) => e.name);
+      ex.total++;
+      if (graph[0] === handler) ex.top1++;
+      if (graph.slice(0, 2).includes(handler)) ex.top2++;
+      if (baseline[0] === handler) ex.baseTop1++;
+      if (baseline.slice(0, 2).includes(handler)) ex.baseTop2++;
+      if (graph[0] !== handler || VERBOSE) exRows.push({ qid, truth: handler, graph, baseline });
+      if (VERBOSE || ONLY) {
+        const full = rankExperts(res, { area, asOf: q.doc.occurredAt, responders: RESPONDERS ?? settings.triageResponders });
+        for (const e of full) console.log(`  EXPERT     ${e.score.toFixed(2)} ${e.name.padEnd(16)} | ${e.reasons.join(' · ')}`);
+      }
+    }
+
     // Recall of labelled older items anywhere in the answer; decoys must not be repeats or near the top.
     const shownIds = [...res.recurrence.items, ...res.debt, ...res.postmortems, ...res.background, ...res.related].map((h) => h.id);
     const meta: any = qMeta.get(qid);
@@ -283,11 +308,17 @@ async function main() {
     evidencePromisePrecision: +(ev.pTp / Math.max(ev.pTp + ev.pFp, 1)).toFixed(3), evidencePromiseRecall: +(ev.pTp / Math.max(ev.pTp + ev.pFn, 1)).toFixed(3),
     evidencePromiseTP: ev.pTp, evidencePromiseFP: ev.pFp, evidencePromiseFN: ev.pFn, evidenceNearbyPromises: ev.nearby, evidenceNearbyRescued: ev.nearbyRescued,
     evidenceDecisionRecall: +(ev.dHit / Math.max(ev.dTotal, 1)).toFixed(3), evidenceDecisionFound: ev.dHit, evidenceDecisionTotal: ev.dTotal,
+    expertsTotal: ex.total, expertsTop1: +(ex.top1 / Math.max(ex.total, 1)).toFixed(3), expertsTop2: +(ex.top2 / Math.max(ex.total, 1)).toFixed(3),
+    expertsBaselineTop1: +(ex.baseTop1 / Math.max(ex.total, 1)).toFixed(3), expertsBaselineTop2: +(ex.baseTop2 / Math.max(ex.total, 1)).toFixed(3),
     evidenceCitationsValid: +(1 - ev.citedBad / Math.max(ev.cited, 1)).toFixed(3), evidenceCitations: ev.cited, evidenceCitationsBad: ev.citedBad,
   });
   if (evRows.length) {
     console.log('\nevidence pack: problems');
     for (const r of evRows) console.log(`${r.qid.padEnd(24)} ${r.problems.join(' · ')}`);
+  }
+  if (exRows.length) {
+    console.log('\nexperts: who handled it vs. ranked (people graph | interim baseline)');
+    for (const r of exRows) console.log(`${r.qid.padEnd(24)} ${r.truth.padEnd(16)} ${r.graph.join(', ').padEnd(48)} | ${r.baseline.join(', ')}`);
   }
   if (kindWrong.length) console.log(`\nfix kind called wrong (call≠label): ${[...new Set(kindWrong)].join(', ')}`);
   if (stickRows.length) {

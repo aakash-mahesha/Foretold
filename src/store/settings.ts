@@ -22,6 +22,9 @@ export interface Settings {
   llmMonthlyCalls?: number;
   /** Assumed minutes of meeting time one triage case takes when done in a triage meeting (for the board's estimate). Default 30. */
   triageMinutesPerCase?: number;
+  /** People who handle incidents on every service (SRE, on-call), by display name or account id. The people graph never
+   * treats a quiet spell on one service as "moved on" for them. Optional. */
+  triageResponders?: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = { jiraProjects: [], confluenceSpaces: [], entities: {} };
@@ -55,6 +58,7 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
   if (input.llmEnabled !== undefined && typeof input.llmEnabled !== 'boolean') return { ok: false, error: 'llmEnabled must be true or false.' };
   if (input.triageMinutesPerCase !== undefined && !(Number.isInteger(input.triageMinutesPerCase) && input.triageMinutesPerCase >= 0 && input.triageMinutesPerCase <= 480)) return { ok: false, error: 'triageMinutesPerCase must be a whole number of minutes from 0 to 480.' };
   if (input.llmMonthlyCalls !== undefined && !(Number.isInteger(input.llmMonthlyCalls) && input.llmMonthlyCalls >= 0 && input.llmMonthlyCalls <= 100000)) return { ok: false, error: 'llmMonthlyCalls must be a whole number from 0 to 100000.' };
+  if (input.triageResponders !== undefined && !arr(input.triageResponders)) return { ok: false, error: 'triageResponders must be a list of names or account ids.' };
   const entities: Settings['entities'] = {};
   for (const [name, e] of Object.entries<any>(input.entities ?? {})) {
     if (!e || (e.kind !== 'service' && e.kind !== 'resource')) return { ok: false, error: `entities.${name}.kind must be "service" or "resource".` };
@@ -73,6 +77,7 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
       llmEnabled: input.llmEnabled === false ? false : undefined,
       llmMonthlyCalls: input.llmMonthlyCalls,
       triageMinutesPerCase: input.triageMinutesPerCase,
+      triageResponders: input.triageResponders?.length ? input.triageResponders.map((x: string) => x.trim()).filter(Boolean) : undefined,
     },
   };
 }

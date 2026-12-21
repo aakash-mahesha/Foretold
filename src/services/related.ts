@@ -13,7 +13,7 @@ import { confluence, jira } from '../ingest/clients';
 import { SqlIndex, audit } from '../store/sql';
 import { matchConfig } from '../store/settings';
 
-const index = new SqlIndex();
+export const index = new SqlIndex();
 const DAY = 86_400_000;
 
 export interface QueryRef {
