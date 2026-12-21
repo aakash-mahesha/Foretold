@@ -38,6 +38,11 @@ export interface Settings {
   triageFixProject?: string;
   /** Who is pinged (in "notify" mode) when an expert takes a case: a display name or account id; default: the fix project's lead. */
   triageScrumMaster?: string;
+  /** Promise ageing alerts (weekly): "suggest" (default: aged action items listed on the admin page), "notify" (also a
+   * comment on each item mentioning its assignee, once per new repeat, at most 10 a week) or "off". */
+  promiseAlerts?: 'off' | 'suggest' | 'notify';
+  /** Days an action item must be open before it counts as aged. Default 90. */
+  promiseAlertDays?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = { jiraProjects: [], confluenceSpaces: [], entities: {} };
@@ -77,6 +82,8 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
   if (input.triageNotifyProjects !== undefined && !arr(input.triageNotifyProjects)) return { ok: false, error: 'triageNotifyProjects must be a list of project keys.' };
   if (input.triageFixProject !== undefined && typeof input.triageFixProject !== 'string') return { ok: false, error: 'triageFixProject must be a project key.' };
   if (input.triageScrumMaster !== undefined && typeof input.triageScrumMaster !== 'string') return { ok: false, error: 'triageScrumMaster must be a name or account id.' };
+  if (input.promiseAlerts !== undefined && !['off', 'suggest', 'notify'].includes(input.promiseAlerts)) return { ok: false, error: 'promiseAlerts must be "off", "suggest" or "notify".' };
+  if (input.promiseAlertDays !== undefined && !(Number.isInteger(input.promiseAlertDays) && input.promiseAlertDays >= 14 && input.promiseAlertDays <= 730)) return { ok: false, error: 'promiseAlertDays must be a whole number of days from 14 to 730.' };
   if (input.triageResponders !== undefined && !arr(input.triageResponders)) return { ok: false, error: 'triageResponders must be a list of names or account ids.' };
   const entities: Settings['entities'] = {};
   for (const [name, e] of Object.entries<any>(input.entities ?? {})) {
@@ -102,6 +109,8 @@ export function validateSettings(input: any): { ok: true; settings: Settings } |
       triageNotifyProjects: input.triageNotifyProjects?.length ? input.triageNotifyProjects.map((k: string) => k.trim().toUpperCase()).filter(Boolean) : undefined,
       triageFixProject: input.triageFixProject?.trim() ? input.triageFixProject.trim().toUpperCase() : undefined,
       triageScrumMaster: input.triageScrumMaster?.trim() || undefined,
+      promiseAlerts: input.promiseAlerts === 'off' || input.promiseAlerts === 'notify' ? input.promiseAlerts : undefined,
+      promiseAlertDays: input.promiseAlertDays,
       triageResponders: input.triageResponders?.length ? input.triageResponders.map((x: string) => x.trim()).filter(Boolean) : undefined,
     },
   };

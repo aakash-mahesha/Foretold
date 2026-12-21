@@ -9,6 +9,8 @@
 //   planning      promise debt by owner and age, decisions to revisit, what last year says about the coming weeks
 //   engineering   the recurring error lines, and the rules the team wrote after outages
 
+import type { Doc } from './doc';
+
 export interface IncidentFact {
   key: string; title: string; url: string;
   date: string; // occurred (ISO)
@@ -23,11 +25,13 @@ export interface IncidentFact {
 export interface PromiseFact {
   key: string; title: string; url: string;
   owner: string;
+  ownerId?: string; // account id of the assignee (for the ageing alert's mention)
   createdAt: string;
   dueDate?: string;
   status: 'open' | 'inprogress' | 'done';
   problem?: string;
   repeatedWhileOpen: boolean;
+  repeatKeys?: string[]; // incidents of its problem that happened after it was opened (open promises only)
 }
 
 export interface DecisionFact { pageId: string; title: string; url: string; verdict: 'revisit' | 'watch' | 'quiet'; headline: string; incidents: string[]; kind: string }
@@ -81,6 +85,26 @@ export function problemsOf(incidents: { key: string; date: string }[], repeatEdg
     for (const k of keys) out.set(k, first);
   }
   return out;
+}
+
+/**
+ * One fact per action item (promise). A promise belongs to the problem of the incident it was made for, linked
+ * directly or through its post-incident review (`linked` holds the linked docs, by id). Used by the app and the eval.
+ */
+export function promiseFactsOf(actions: Doc[], linked: Map<string, Doc>, incidents: IncidentFact[]): PromiseFact[] {
+  const byKey = new Map(incidents.map((i) => [i.key, i]));
+  const jiraKey = (id: string) => id.replace(/^jira:/, '');
+  return actions.map((doc) => {
+    const direct = doc.links.map((l) => jiraKey(l.target)).find((k) => byKey.has(k));
+    const viaReview = doc.links.map((l) => linked.get(l.target)).flatMap((r) => r?.links.filter((l) => l.rel === 'review').map((l) => jiraKey(l.target)) ?? []).find((k) => byKey.has(k));
+    const from = direct ?? viaReview;
+    const p = from ? byKey.get(from)!.problem : undefined;
+    const repeatKeys = p && doc.status !== 'done' ? incidents.filter((i) => i.problem === p && i.date > doc.occurredAt).sort((a, b) => a.date.localeCompare(b.date)).map((i) => i.key) : [];
+    return {
+      key: doc.key, title: doc.title, url: doc.url, owner: doc.assignee?.name ?? 'Unassigned', ownerId: doc.assignee?.accountId,
+      createdAt: doc.occurredAt, dueDate: doc.dueDate, status: doc.status, problem: p, repeatedWhileOpen: repeatKeys.length > 0, repeatKeys,
+    };
+  });
 }
 
 function trendOf(dates: string[]): ProblemSummary['trend'] {
