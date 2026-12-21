@@ -4,6 +4,7 @@
 // on a runbook, steps that went wrong before, old service names, and fixes to it; and (item 19) on meeting notes,
 // action items that already have tickets.
 // Reads the stored decision health (computed when the page or a matching incident changes), filtered to the viewer.
+// Every banner opens expanded; ▴ minimises it to its title (until the page is reloaded), ▾ expands it again.
 
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { BarChart, Box, Button, Inline, Link, Lozenge, SectionMessage, Stack, Strong, Text, xcss } from '@forge/react';
@@ -19,6 +20,23 @@ import type { MeetingCheck } from '../core/meetings';
 type Meeting = MeetingCheck & { headline: string };
 
 type Health = DecisionHealth & { hidden: number };
+
+type Look = 'information' | 'warning' | 'error' | 'success' | 'discovery';
+
+/** A banner section that starts open and can be minimised to its title. */
+const Banner = ({ appearance, title, children }: { appearance: Look; title: string; children: React.ReactNode }) => {
+  const [open, setOpen] = useState(true);
+  return (
+    <SectionMessage appearance={appearance} title={title}>
+      <Stack space="space.150">
+        <Inline alignInline="end">
+          <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>{open ? '▴ Minimise' : '▾ Expand'}</Button>
+        </Inline>
+        {open ? children : null}
+      </Stack>
+    </SectionMessage>
+  );
+};
 
 const quote = xcss({ borderLeftWidth: 'border.width.selected', borderLeftStyle: 'solid', borderLeftColor: 'color.border.warning', paddingLeft: 'space.100' });
 
@@ -48,7 +66,7 @@ const App = () => {
 const MeetingBanner = ({ m }: { m: Meeting }) => {
   const found = m.tasks.filter((t) => t.ticket && t.verdict !== 'new');
   return (
-    <SectionMessage appearance="information" title={`Déjà Vu: ${m.headline}`}>
+    <Banner appearance="information" title={`Déjà Vu: ${m.headline}`}>
       <Stack space="space.150">
         {found.map((t) => (
           <Stack key={t.task.id} space="space.050">
@@ -65,13 +83,13 @@ const MeetingBanner = ({ m }: { m: Meeting }) => {
           ? `Matched by Déjà Vu AI against existing Jira work; ticket status and owner are from Jira. ${m.tasks.length - found.length} other action item${m.tasks.length - found.length === 1 ? ' looks' : 's look'} new. Checked ${m.at.slice(0, 16).replace('T', ' ')} UTC.`
           : `Not checked by AI (${m.note ?? 'unavailable'}): "possibly" means the ticket is the closest match, not that it is the same work. Checked ${m.at.slice(0, 16).replace('T', ' ')} UTC.`}</Text>
       </Stack>
-    </SectionMessage>
+    </Banner>
   );
 };
 
 /** Item 17: what history says about this runbook. Quotes are the incident's or postmortem's own words. */
 const RunbookBanner = ({ r }: { r: RunbookView }) => (
-  <SectionMessage appearance={r.level} title={`Déjà Vu: ${r.headline}`}>
+  <Banner appearance={r.level} title={`Déjà Vu: ${r.headline}`}>
     <Stack space="space.150">
       {r.harms.map((x) => (
         <Stack key={x.source.key} space="space.075">
@@ -96,14 +114,14 @@ const RunbookBanner = ({ r }: { r: RunbookView }) => (
       <Text size="small" color="color.text.subtlest">{`From the incidents, postmortems and tickets that cite this runbook. Checked ${r.at.slice(0, 16).replace('T', ' ')} UTC, when it or something citing it last changed.`}</Text>
       <AskDejaVu prompt="Is this runbook safe to follow? What went wrong when it was followed before, what was supposed to change, and what should be fixed on this page?" hint="Rovo reviews this runbook against its history." />
     </Stack>
-  </SectionMessage>
+  </Banner>
 );
 
 /** Item 16: this proposal brings back an idea the team rejected. Facts about the rejection come from that page. */
 const ReproposalBanner = ({ r }: { r: Reproposal }) => (
   <Stack space="space.150">
     {r.matches.map((m) => (
-      <SectionMessage key={m.page.id} appearance={m.verdict === 'reproposes' ? 'warning' : 'information'} title={`Déjà Vu: ${headline(m)}`}>
+      <Banner key={m.page.id} appearance={m.verdict === 'reproposes' ? 'warning' : 'information'} title={`Déjà Vu: ${headline(m)}`}>
         <Stack space="space.150">
           <Inline space="space.100" alignBlock="center" shouldWrap>
             <Link href={m.page.url} openNewTab>{m.page.title}</Link>
@@ -129,7 +147,7 @@ const ReproposalBanner = ({ r }: { r: Reproposal }) => (
             : `Not judged by AI (${r.note ?? 'unavailable'}): the two pages only overlap in the services they touch. Checked ${r.at.slice(0, 16).replace('T', ' ')} UTC.`}</Text>
           <AskDejaVu prompt={`Does the proposal on this page re-propose "${m.page.title}", which was rejected? What were the reasons, are they still true, and what would need to change?`} hint="Rovo compares this proposal with the rejected one." />
         </Stack>
-      </SectionMessage>
+      </Banner>
     ))}
   </Stack>
 );
@@ -141,7 +159,7 @@ const DecisionBanner = ({ h }: { h: Health }) => {
   const manual = h.conditions.filter((c) => !c.checkable);
 
   return (
-    <SectionMessage appearance={h.verdict === 'revisit' ? 'warning' : 'information'} title={`Déjà Vu: ${h.headline}`}>
+    <Banner appearance={h.verdict === 'revisit' ? 'warning' : 'information'} title={`Déjà Vu: ${h.headline}`}>
       <Stack space="space.150">
         {h.risk ? <Text><Strong>Risk this page named:</Strong> {h.risk}</Text> : null}
         {met.map((c) => (
@@ -189,7 +207,7 @@ const DecisionBanner = ({ h }: { h: Health }) => {
           </Stack>
         ) : null}
       </Stack>
-    </SectionMessage>
+    </Banner>
   );
 };
 
