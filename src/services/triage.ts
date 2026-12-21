@@ -23,6 +23,7 @@ import { findExperts } from '../core/people';
 import { getSettings } from '../store/settings';
 import { PAUSED_MESSAGE, adminPaused } from '../store/pause';
 import { countWork } from '../store/usage';
+import { isChangeRequest } from '../core/changerisk';
 import { ask } from './llm';
 import { boardFor, getCase, openCase } from './cases';
 import type { Board } from './cases';
@@ -106,6 +107,12 @@ export async function readAnalysis(issueKey: string): Promise<Analysis | undefin
   return kvs.get<Analysis>(KEY(issueKey));
 }
 
+/** A change request gets the change-risk card instead of a triage brief (no AI call is spent on it). */
+async function isChange(id: string): Promise<boolean> {
+  const [s] = await index.load([id]).catch(() => []);
+  return !!s && isChangeRequest(s.doc);
+}
+
 /**
  * Analyse one issue as the app and store it. Writes the brief when the issue has history and the evidence
  * changed since the last brief (otherwise the stored brief is kept). The draft is kept only while the evidence is the same.
@@ -119,8 +126,9 @@ export async function analyse(issueKey: string, opts: { brief: boolean }): Promi
   // Keep AI-written text while the evidence is the same; a template (AI off, capped or failed) is retried.
   const keep = <T extends { brief?: { source: string }; draft?: { source: string } }>(x?: T) => (same && x && (x.brief ?? x.draft)?.source === 'llm' ? x : undefined);
   const experts = hasHistory(result) ? await expertsFor(result, pack) : [];
-  const next: Analysis = { at: new Date().toISOString(), result, evidenceFp: fp, brief: keep(prev?.brief), draft: keep(prev?.draft), experts };
-  if (opts.brief && hasHistory(result) && !next.brief) next.brief = await writeBrief(pack, experts);
+  const change = await isChange(result.query.id);
+  const next: Analysis = { at: new Date().toISOString(), result, evidenceFp: fp, brief: change ? undefined : keep(prev?.brief), draft: keep(prev?.draft), experts };
+  if (opts.brief && !change && hasHistory(result) && !next.brief) next.brief = await writeBrief(pack, experts);
   await kvs.set(KEY(issueKey), next);
   if (hasHistory(result)) await openCase(issueKey, experts, caseSummary(pack, result)).catch((e) => console.warn(`deja-vu: could not open the triage case for ${issueKey}`, e));
   console.info(`deja-vu: analysed ${issueKey}: ${result.recurrence.count ? `occurrence #${result.recurrence.count}` : 'no repeat'}, ${result.debt.length} open promises, brief ${next.brief ? (next.brief === prev?.brief ? 'kept' : next.brief.brief.source) : 'none'}`);
@@ -142,8 +150,9 @@ export async function analysisForViewer(issueKey: string): Promise<{ analysis: A
  * Stored brief for the viewer. With create=false (the panel opening) it only reads: undefined when there is no
  * brief yet. With create=true (a click) it writes one and stores it.
  */
-export async function briefForViewer(issueKey: string, create: boolean): Promise<BriefResult | undefined> {
+export async function briefForViewer(issueKey: string, create: boolean): Promise<BriefResult | null | undefined> {
   const { analysis, visible, hidden } = await analysisForViewer(issueKey);
+  if (await isChange(analysis.result.query.id)) return null; // not for change requests: they show the change-risk card
   if (hidden > 0) {
     const pack = buildEvidence(visible); const experts = interimExperts(pack);
     return { brief: { text: templateBrief(pack, experts), source: 'template', at: new Date().toISOString() }, experts, note: 'Template brief: some of the evidence is not visible to you.' };
