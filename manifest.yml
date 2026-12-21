@@ -95,6 +95,34 @@ modules:
       description: When a repeat incident is resolved, comments the promises still open and the drafted follow-up ticket.
       function: guard-note-fn
 
+  # JQL functions (item 4): issue in repeatsOf("OPS-23"), issue in openPromises() / openPromises("OPS-23"),
+  # issue in dejaVu("OPS-23"). Jira applies the searcher's permissions to the result.
+  jira:jqlFunction:
+    - key: deja-vu-repeats-of
+      name: repeatsOf
+      arguments:
+        - name: issue
+          required: true
+      types: [issue]
+      operators: ["in", "not in"]
+      function: jql-repeats-of-fn
+    - key: deja-vu-open-promises
+      name: openPromises
+      arguments:
+        - name: issue
+          required: false
+      types: [issue]
+      operators: ["in", "not in"]
+      function: jql-open-promises-fn
+    - key: deja-vu-deja-vu
+      name: dejaVu
+      arguments:
+        - name: issue
+          required: true
+      types: [issue]
+      operators: ["in", "not in"]
+      function: jql-deja-vu-fn
+
   # Queue clustering by known cause (item 11): a page in a service project's queues sidebar.
   jiraServiceManagement:queuePage:
     - key: deja-vu-queue
@@ -442,6 +470,12 @@ modules:
       handler: index.escalateAction
     - key: weekly-digest-fn
       handler: index.weeklyDigest
+    - key: jql-repeats-of-fn
+      handler: index.jqlRepeatsOf
+    - key: jql-open-promises-fn
+      handler: index.jqlOpenPromises
+    - key: jql-deja-vu-fn
+      handler: index.jqlDejaVu
     - key: guard-validate-fn
       handler: index.validateRepeatResolve
     - key: guard-note-fn
