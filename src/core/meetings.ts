@@ -18,7 +18,7 @@ import type { Hit } from './match';
 
 export const SHORTLIST = { max: 3, minScore: 0.1, soft: 0.3, softLead: 0.1 };
 /** Part of the stored fingerprint: raise it when the judge prompt changes, so pages are judged again once. */
-export const JUDGE_VERSION = 2;
+export const JUDGE_VERSION = 3;
 
 const MEETING_LABEL = /^(meeting-notes|meeting|meetings|retro|retrospective|standup|stand-up)$/;
 const MEETING_TITLE = /\b(meeting notes?|sync|weekly|stand-?up|retro(spective)?|planning meeting|1[:-]1|check-?in|review meeting)\b/i;

@@ -18,6 +18,7 @@ import { SqlIndex } from '../store/sql';
 import { matchConfig } from '../store/settings';
 import { storeRules } from './change';
 import { analyseReproposal } from './reproposal';
+import { onceAtATime } from '../store/lock';
 import { analyseMeeting } from './meetings';
 import { analyseRunbook, refreshRunbooksCitedBy, storeRenames } from './runbook';
 
@@ -63,7 +64,15 @@ export async function readDecision(pageId: string): Promise<DecisionHealth | und
 
 /** Decision health for one viewer (banner, macro). Computed once if the page was never analysed. */
 export async function decisionForViewer(pageId: string): Promise<(DecisionHealth & { hidden: number }) | undefined> {
-  const h = (await readDecision(pageId)) ?? (await analyseDecision(pageId));
+  let h = await readDecision(pageId);
+  if (!h) {
+    // Nothing is stored for pages that are not decisions, so without this check every view of every page would
+    // re-run the whole page analysis (and with it the re-proposal, meeting and runbook checks). Only a page the index
+    // knows as a decision, or one it does not know at all, is analysed on a view, and only once at a time.
+    const [indexed] = await index.load([`conf:${pageId}`]);
+    if (indexed && !isDecision(indexed.doc)) return undefined;
+    h = await onceAtATime(`decision:${pageId}`, () => analyseDecision(pageId));
+  }
   if (!h) return undefined;
   const keys = [...h.incidents.map((i) => i.key), ...h.openPromises.map((p) => p.key)];
   return forViewer(h, await jira.visibleKeys(keys));
