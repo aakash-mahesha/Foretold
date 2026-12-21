@@ -26,7 +26,7 @@ export async function storeRules(m: Mapped): Promise<void> {
   else await kvs.delete(`${PREFIX}${m.doc.key}`).catch(() => undefined);
 }
 
-async function allRules(): Promise<Rule[]> {
+export async function allRules(): Promise<Rule[]> {
   const out: Rule[] = [];
   let cursor: string | undefined;
   do {
