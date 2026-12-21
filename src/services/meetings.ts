@@ -58,6 +58,8 @@ export async function analyseMeeting(m: Mapped, storage: string): Promise<Meetin
     const h = v.key ? lists[i].find((x) => x.key === v.key) : undefined;
     return { task, verdict: h ? v.verdict : 'new', ticket: h ? { key: h.key, title: h.title, url: h.url, status: h.statusText ?? h.status, done: h.status === 'done', assignee: h.assignee?.name } : undefined };
   });
+  // Diagnostics: per task, the tickets shown to the judge and its choice (keys and confidence only, no page text).
+  console.info(`deja-vu: meeting ${m.doc.key} choices: ${tasks.map((_, i) => { const c = choices?.find((x) => x.task === i); return `task ${i + 1}: [${lists[i].map((h) => h.key).join(',') || '-'}] -> ${c ? `${c.key ?? 'none'} (${c.confidence})` : judged ? 'none (no answer)' : 'not judged'}`; }).join('; ')}`);
   const check: MeetingCheck = { pageId: m.doc.key, at: now, judged: judged ? 'llm' : 'rules', note: judged ? undefined : note, tasks: out, fp, choices, version: JUDGE_VERSION };
   await kvs.set(KEY(m.doc.key), check);
   console.info(`deja-vu: meeting ${m.doc.title}: ${tasks.length} open tasks, ${out.filter((t) => t.verdict !== 'new').length} with tickets (${check.judged})${note ? ` (${note})` : ''}`);
