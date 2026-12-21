@@ -16,6 +16,7 @@ import { jira } from '../ingest/clients';
 import { SqlIndex } from '../store/sql';
 import { getSettings, matchConfig } from '../store/settings';
 import { onlyVisible } from './related';
+import { adminPaused } from '../store/pause';
 
 const index = new SqlIndex();
 const STATE = 'uim:duplicate-warning';
@@ -24,6 +25,7 @@ export interface DuplicateWarningState { id: string; projects: string[]; context
 
 /** The hint for what the person typed, or undefined (nothing to say). Runs as the person (visibility). */
 export async function duplicateHint(input: { summary?: unknown; description?: unknown; issueTypeName?: unknown }): Promise<DuplicateHint | undefined> {
+  if (await adminPaused().catch(() => false)) return undefined;
   const summary = typeof input.summary === 'string' ? input.summary.slice(0, 300) : '';
   if (!summary.trim()) return undefined;
   const raw = input.description;

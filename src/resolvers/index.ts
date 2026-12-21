@@ -8,6 +8,8 @@ import { respond } from '../services/cases';
 import { DEFAULT_MONTHLY_CALLS, getUsage } from '../services/llm';
 import { getSettings, getStatus, saveSettings, validateSettings } from '../store/settings';
 import type { Settings } from '../store/settings';
+import { PAUSED_MESSAGE, adminPaused, pauseState, setPaused } from '../store/pause';
+import { usageInMonth, usageOn } from '../store/usage';
 import { SqlIndex, audit, recentAudit } from '../store/sql';
 import { ensureIndexed, startCrawl } from '../ingest/indexer';
 import { jira } from '../ingest/clients';
@@ -44,6 +46,7 @@ resolver.define('getRelated', async ({ context }) => {
   if (!key) return { error: 'No issue in context.' };
   try {
     if (!(await readAnalysis(key))) {
+      if (await adminPaused()) return { error: PAUSED_MESSAGE };
       const state = await ensureIndexed();
       if (state === 'started' || state === 'running') return { indexing: true };
       if (state === 'unconfigured') return { unconfigured: true };
@@ -58,6 +61,7 @@ resolver.define('getRelated', async ({ context }) => {
 
 /** Panel button "Re-check": analyse this issue again now (match and, if the evidence changed, the brief). */
 resolver.define('recheck', async ({ context }) => {
+  if (await adminPaused()) return { error: PAUSED_MESSAGE };
   const key = issueKeyOf(context);
   if (!key) return { error: 'No issue in context.' };
   try {
@@ -134,6 +138,7 @@ resolver.define('getChangeRisk', async ({ context }) => {
 
 /** Change-risk card "Re-check": assess again now (the issue's match is reused). */
 resolver.define('recheckChangeRisk', async ({ context }) => {
+  if (await adminPaused()) return { error: PAUSED_MESSAGE };
   const key = issueKeyOf(context);
   if (!key) return { error: 'No issue in context.' };
   try { await analyseChangeRisk(key); return { risk: (await changeRiskForViewer(key)) ?? null }; }
@@ -193,7 +198,7 @@ resolver.define('linkToProblem', async ({ context }) => {
 
 resolver.define('getInsights', async ({ payload }) => {
   try {
-    const [insights, rules] = await Promise.all([insightsForViewer(payload?.refresh === true), allRules().catch(() => [])]);
+    const [insights, rules] = await Promise.all([insightsForViewer(payload?.refresh === true && !(await adminPaused())), allRules().catch(() => [])]);
     return { insights: { ...insights, rules } };
   } catch (e: any) { console.error('getInsights failed', e); return { error: String(e?.message ?? e) }; }
 });
@@ -303,8 +308,10 @@ resolver.define('getBoard', async () => {
 
 resolver.define('adminStatus', async () => {
   const [settings, status, kinds, auditRows, llmUsage, ageing, duplicateWarning] = await Promise.all([getSettings(), getStatus(), index.countsByKind().catch(() => ({})), recentAudit(10).catch(() => []), getUsage().catch(() => undefined), lastAgeingRun().catch(() => undefined), duplicateWarningState().catch(() => undefined)]);
+  const [pause, usageToday, usageMonth] = await Promise.all([pauseState(true), usageOn(), usageInMonth().catch(() => undefined)]);
   return {
     settings, status, kinds, audit: auditRows, badgeEnabled: settings.badgeEnabled !== false, ageing, duplicateWarning: duplicateWarning ?? null,
+    cost: { pause, today: usageToday, month: usageMonth?.total, days: usageMonth?.days.slice(0, 7) ?? [] },
     llm: { enabled: settings.llmEnabled !== false, cap: settings.llmMonthlyCalls ?? DEFAULT_MONTHLY_CALLS, usage: llmUsage },
   };
 });
@@ -340,9 +347,20 @@ resolver.define('setBadgeEnabled', async ({ payload }) => {
 // Promise ageing (item 30) now instead of at the weekly run. In "notify" mode this posts comments, so only a Jira
 // administrator may run it.
 resolver.define('checkPromiseAgeingNow', async () => {
+  if (await adminPaused()) return { error: PAUSED_MESSAGE };
   if (!(await jira.isJiraAdmin().catch(() => false))) return { error: 'Only a Jira administrator can run the promise check.' };
   await checkPromiseAgeing(await buildFacts());
   return { ok: true, ageing: await lastAgeingRun() };
+});
+
+/** Cost guardrails: pause or resume all of Déjà Vu (the kill switch). Jira admins only; audited. */
+resolver.define('setPaused', async ({ payload, context }) => {
+  if (!(await jira.isJiraAdmin().catch(() => false))) return { error: 'Only a Jira administrator can pause or resume Déjà Vu.' };
+  const paused = payload?.paused === true;
+  const state = await setPaused(paused, accountOf(context));
+  await audit(accountOf(context), paused ? 'pause' : 'resume', 'deja-vu', {}).catch(() => undefined);
+  console.info(`deja-vu: ${paused ? 'paused' : 'resumed'} by an admin`);
+  return { pause: state };
 });
 
 resolver.define('useDemoSettings', async () => {
@@ -353,6 +371,7 @@ resolver.define('useDemoSettings', async () => {
 });
 
 resolver.define('indexNow', async ({ payload }) => {
+  if (await adminPaused()) return { error: PAUSED_MESSAGE };
   const started = await startCrawl(payload?.mode === 'recent' ? 'recent' : 'full');
   return started ? { ok: true } : { error: 'Indexing is already running.' };
 });

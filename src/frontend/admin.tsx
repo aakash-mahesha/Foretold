@@ -12,8 +12,15 @@ interface AdminData {
   badgeEnabled: boolean;
   ageing?: AgeingRun;
   duplicateWarning?: { id: string; projects: string[]; contexts: number; at: string } | null;
+  cost?: { pause: Pause; today: Usage; month?: Usage; days: Usage[] };
   llm?: { enabled: boolean; cap: number; usage?: { month: string; calls: number; inputTokens: number; outputTokens: number; credits: number; refused: number } };
 }
+
+interface Usage { day: string; sqlReads: number; sqlWrites: number; events: number; jobs: number; viewAnalyses: number; skipped: number }
+interface Pause { paused: boolean; reason?: 'admin' | 'budget'; since?: string; until?: string; writesToday: number; budget: number }
+
+const n = (x: number) => x.toLocaleString('en-US');
+const usageLine = (u: Usage) => `SQL ${n(u.sqlReads)} reads, ${n(u.sqlWrites)} writes · ${n(u.events)} issue/page events · ${n(u.jobs)} queue and scheduled jobs · ${n(u.viewAnalyses)} analyses started by a view${u.skipped ? ` · ${n(u.skipped)} skipped while paused` : ''}`;
 
 interface AgeingRun {
   at: string; mode: 'off' | 'suggest' | 'notify'; minDays: number;
@@ -25,6 +32,7 @@ const App = () => {
   const [data, setData] = useState<AdminData | null>(null);
   const [json, setJson] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmPause, setConfirmPause] = useState(false);
 
   const load = () => call<AdminData>('adminStatus').then((d) => { setData(d); setJson((j) => j || JSON.stringify(d.settings, null, 2)); });
   useEffect(() => { load(); }, []);
@@ -58,6 +66,12 @@ const App = () => {
     setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: `Promise check done: ${r.ageing?.aged.length ?? 0} aged, ${r.ageing?.alerted.length ?? 0} alerted.` });
     load();
   };
+  const setPaused = async (paused: boolean) => {
+    setConfirmPause(false);
+    const r = await call<{ pause?: Pause; error?: string }>('setPaused', { paused });
+    setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: paused ? 'Déjà Vu is paused. Panels and banners keep showing what is stored; nothing new runs.' : 'Déjà Vu is running again. Events from while it was paused were not processed: run "Index everything" to catch up.' });
+    load();
+  };
   const setDuplicate = async (enabled: boolean) => {
     const r = await call<{ state?: { projects: string[]; contexts: number } | null; error?: string }>('setDuplicateWarning', { enabled });
     setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: r.state ? `Create-screen warning on for ${r.state.projects.join(', ')} (${r.state.contexts} issue types).` : 'Create-screen warning turned off.' });
@@ -74,6 +88,32 @@ const App = () => {
     <Stack space="space.300">
       <Heading size="medium">Déjà Vu</Heading>
       {msg ? <SectionMessage appearance={msg.ok ? 'success' : 'error'}><Text>{msg.text}</Text></SectionMessage> : null}
+
+      {data.cost ? (
+        <Stack space="space.100">
+          <Heading size="small">Cost and kill switch</Heading>
+          {data.cost.pause.paused ? (
+            <SectionMessage appearance="warning" title={data.cost.pause.reason === 'admin' ? 'Déjà Vu is paused' : "Background work is paused: today's SQL budget is used up"}>
+              <Text>{data.cost.pause.reason === 'admin'
+                ? `Paused by a Jira admin since ${(data.cost.pause.since ?? '').slice(0, 16).replace('T', ' ')} UTC. No events, jobs, AI calls or new analyses run; panels and banners show what is stored.`
+                : `${n(data.cost.pause.writesToday)} SQL writes today, budget ${n(data.cost.pause.budget)}. Events and jobs are skipped until ${(data.cost.pause.until ?? '').slice(0, 16).replace('T', ' ')} UTC; views keep working. Raise "sqlDailyWriteBudget" below to continue sooner, and check why so much was written.`}</Text>
+            </SectionMessage>
+          ) : null}
+          <Text>{`Today: ${usageLine(data.cost.today)}.`}</Text>
+          {data.cost.month ? <Text>{`This month (${data.cost.month.day}): ${usageLine(data.cost.month)}.`}</Text> : null}
+          <Text>{`AI this month: ${data.llm?.usage?.calls ?? 0} of ${data.llm?.cap ?? 0} calls${data.llm?.enabled === false ? ' (AI switched off)' : ''}.`}</Text>
+          <Text size="small">{`Counted by Déjà Vu itself (Forge does not show an app its bill), so treat these as estimates. Daily SQL write budget: ${data.cost.pause.budget ? n(data.cost.pause.budget) : 'no limit'} ("sqlDailyWriteBudget" in the settings; 0 = no limit): when today's writes reach it, background work stops until midnight UTC by itself.`}</Text>
+          {data.cost.days.length > 1 ? data.cost.days.map((d) => <Text key={d.day} size="small">{`${d.day}: SQL ${n(d.sqlWrites)} writes, ${n(d.sqlReads)} reads, ${n(d.events)} events, ${n(d.jobs)} jobs`}</Text>) : null}
+          <Inline space="space.100">
+            {data.cost.pause.paused && data.cost.pause.reason === 'admin'
+              ? <Button appearance="primary" onClick={() => setPaused(false)}>Resume Déjà Vu</Button>
+              : confirmPause
+                ? <><Button appearance="warning" onClick={() => setPaused(true)}>Yes, pause everything</Button><Button appearance="subtle" onClick={() => setConfirmPause(false)}>Cancel</Button></>
+                : <Button onClick={() => setConfirmPause(true)}>Pause Déjà Vu</Button>}
+          </Inline>
+          {confirmPause ? <Text size="small">Pausing stops all background work, every AI call, the create-screen warning and new analyses, at once and for everyone. Nothing stored is deleted. Events that happen while paused are not processed later; run "Index everything" after resuming.</Text> : null}
+        </Stack>
+      ) : null}
 
       <Stack space="space.100">
         <Heading size="small">Index</Heading>
