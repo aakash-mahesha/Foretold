@@ -9,6 +9,7 @@
     "eval": "node --no-warnings --import ./eval/ts-resolve.mjs eval/run-eval.mts",
     "seed": "node --no-warnings scripts/push-seed.mts",
     "seed:check": "node --no-warnings scripts/push-seed.mts --dry-run",
+    "seed:bitbucket": "node --no-warnings scripts/seed-bitbucket.mts",
     "eval:features": "node --no-warnings --import ./eval/ts-resolve.mjs eval/run-features.mts"
   },
   "devDependencies": {

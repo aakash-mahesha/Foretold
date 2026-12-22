@@ -52,6 +52,14 @@ export const jira = {
     return new Set((r.issues ?? []).map((i: any) => i.key));
   },
 
+  /** visibleKeys for any number of keys (100 per search). */
+  async visibleKeysAll(keys: string[]): Promise<Set<string>> {
+    const out = new Set<string>();
+    const uniq = [...new Set(keys)];
+    for (let i = 0; i < uniq.length; i += 100) for (const k of await this.visibleKeys(uniq.slice(i, i + 100))) out.add(k);
+    return out;
+  },
+
   /** Whether this account may browse the issue (as the app, Jira's own permission check). False if unsure. */
   async userCanView(accountId: string, issueKey: string): Promise<boolean> {
     const res = await api.asApp().requestJira(route`/rest/api/3/user/viewissue/search?issueKey=${issueKey}&accountId=${accountId}&maxResults=1`, { headers: { Accept: 'application/json' } });
@@ -241,6 +249,18 @@ export const confluence = {
   async canView(id: string): Promise<boolean> {
     const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${id}`, { headers: { Accept: 'application/json' } });
     return res.ok;
+  },
+
+  /** Which of these page ids the current user can read (5 checks at a time; unknown counts as hidden). */
+  async visiblePages(ids: string[]): Promise<Set<string>> {
+    const uniq = [...new Set(ids.filter((id) => /^\d+$/.test(id)))];
+    const out = new Set<string>();
+    for (let i = 0; i < uniq.length; i += 5) {
+      const batch = uniq.slice(i, i + 5);
+      const ok = await Promise.all(batch.map((id) => this.canView(id).catch(() => false)));
+      batch.forEach((id, j) => { if (ok[j]) out.add(id); });
+    }
+    return out;
   },
 
   /** One page of pages in a space (cursor-based). */

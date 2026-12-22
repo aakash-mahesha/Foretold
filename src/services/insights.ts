@@ -6,7 +6,7 @@ import { kvs } from '@forge/kvs';
 import type { Doc } from '../core/doc';
 import { aggregate, problemsOf, promiseFactsOf, visibleFacts } from '../core/insights';
 import type { DecisionFact, IncidentFact, InsightFacts, Insights, PromiseFact } from '../core/insights';
-import { jira } from '../ingest/clients';
+import { confluence, jira } from '../ingest/clients';
 import { SqlIndex, badgeStore } from '../store/sql';
 import { listDecisions } from './decisions';
 import { boardFor } from './cases';
@@ -62,9 +62,8 @@ async function visibleInsights(refresh: boolean): Promise<{ insights: Insights; 
   let facts = refresh ? undefined : await kvs.get<InsightFacts & { v?: number }>(KEY);
   if (!facts || facts.v !== FACTS_VERSION || Date.now() - Date.parse(facts.at) > WEEK) facts = await buildFacts();
   const keys = [...facts.incidents.map((i) => i.key), ...facts.promises.map((p) => p.key)];
-  const visible = new Set<string>();
-  for (let i = 0; i < keys.length; i += 100) for (const k of await jira.visibleKeys(keys.slice(i, i + 100))) visible.add(k);
-  return { insights: aggregate(visibleFacts(facts, visible)), visible };
+  const [visible, pages] = await Promise.all([jira.visibleKeysAll(keys), confluence.visiblePages(facts.decisions.filter((d) => d.verdict !== 'quiet').map((d) => d.pageId))]);
+  return { insights: aggregate(visibleFacts(facts, visible, pages)), visible };
 }
 
 export async function insightsForViewer(refresh = false): Promise<Insights & { triage?: { settled: number; hoursSaved: number; waiting: number }; known: number }> {
