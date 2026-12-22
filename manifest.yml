@@ -35,7 +35,7 @@ modules:
   # Phase 7: is the same trouble coming back, and is the promise debt shrinking? (repeat rate and open promises by month)
   jira:dashboardGadget:
     - key: deja-vu-trend
-      title: "Déjà Vu: is it getting better?"
+      title: "Déjà Vu (Deja Vu): is it getting better?"
       description: Repeat incidents and open postmortem promises, month by month.
       thumbnail: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
       resource: gadget
@@ -61,7 +61,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: "Déjà Vu: history of this problem"
+      title: "Déjà Vu (Deja Vu): history of this problem"
       description: Earlier occurrences, how each was fixed and how soon it came back, open promises and the decisions involved. Live.
       config: true
 
@@ -95,17 +95,17 @@ modules:
   # Workflow guardrails (item 6). An admin adds them to a workflow in the workflow editor.
   jira:workflowValidator:
     - key: deja-vu-repeat-needs-followup
-      name: "Déjà Vu: a repeat needs a follow-up"
+      name: "Déjà Vu (Deja Vu): a repeat needs a follow-up"
       description: Resolving an incident that is a repeat of an earlier one requires a linked follow-up (action item, Problem or fix ticket).
       function: guard-validate-fn
   jira:workflowCondition:
     - key: deja-vu-promise-still-needed
-      name: "Déjà Vu: promise still needed"
+      name: "Déjà Vu (Deja Vu): promise still needed"
       description: Hides this transition (for example "Won't do") on a postmortem action item whose problem came back while it was open.
       expression: "issue.properties['deja-vu-guard'] == null || issue.properties['deja-vu-guard'].repeating != true"
   jira:workflowPostFunction:
     - key: deja-vu-resolve-note
-      name: "Déjà Vu: follow-up note on resolve"
+      name: "Déjà Vu (Deja Vu): follow-up note on resolve"
       description: When a repeat incident is resolved, comments the promises still open and the drafted follow-up ticket.
       function: guard-note-fn
 
@@ -232,7 +232,9 @@ modules:
 
   action:
     - key: dv-find-history
-      name: "Déjà Vu: find related history"
+      # Both spellings: Jira's step search matches the name only, letter for letter, so "deja" would not find "Déjà"
+      # (and most keyboards cannot type the accents). With both, "deja", "déjà", "vu" and "find related" all find it.
+      name: "Déjà Vu (Deja Vu): find related history"
       function: automation-history-fn
       actionVerb: GET
       description: Deja Vu - look up a work item's history - earlier occurrences of the same problem, how they were fixed, and open postmortem promises - for later rule steps.

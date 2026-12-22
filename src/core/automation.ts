@@ -1,4 +1,4 @@
-// Jira Automation action "Déjà Vu: find related history" (item 22): the match result flattened into the plain
+// Jira Automation action "Déjà Vu (Deja Vu): find related history" (item 22): the match result flattened into the plain
 // values Automation can hand to later steps as smart values (only string, integer, number and boolean are allowed,
 // so lists are comma-separated keys; and at most 10 outputs per action, forge lint enforces it). Pure, so the eval checks it on the snapshot.
 

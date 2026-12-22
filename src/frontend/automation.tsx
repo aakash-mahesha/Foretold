@@ -1,4 +1,4 @@
-// Configuration form of the Jira Automation action "Déjà Vu: find related history" (item 22). One input, the work
+// Configuration form of the Jira Automation action "Déjà Vu (Deja Vu): find related history" (item 22). One input, the work
 // item to look up; it defaults to the smart value {{issue.key}}, so most rules need no change. Automation enables
 // "Next" only after the form has submitted its state once, so the default is submitted when the form opens.
 
