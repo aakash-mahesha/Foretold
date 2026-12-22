@@ -1,6 +1,6 @@
 # Third-party notices
 
-Déjà Vu is licensed under the MIT License (see `LICENSE`). It is built on, and bundles at deploy time, the third-party packages listed below. Each one remains under its own license.
+Foretold is licensed under the MIT License (see `LICENSE`). It is built on, and bundles at deploy time, the third-party packages listed below. Each one remains under its own license.
 
 ## Atlassian Forge SDK
 

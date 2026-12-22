@@ -24,7 +24,7 @@ export interface Settings {
   sqlDailyWriteBudget?: number;
   /** Assumed minutes of meeting time one triage case takes when done in a triage meeting (for the board's estimate). Default 30. */
   triageMinutesPerCase?: number;
-  /** Occurrences after which Déjà Vu proposes a Problem record (JSM problem management). Default 3. */
+  /** Occurrences after which Foretold proposes a Problem record (JSM problem management). Default 3. */
   problemThreshold?: number;
   /** Comment the history on every new post-incident review (item 12). Default on. */
   reviewPrefill?: boolean;

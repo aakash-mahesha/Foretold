@@ -57,10 +57,10 @@ export async function notifyExperts(issueKey: string, analysis: Analysis, create
     for (const k of keys) if (await jira.userCanView(e.accountId!, k).catch(() => false)) visible.add(k);
     paragraphs.push({ type: 'paragraph', content: [
       { type: 'mention', attrs: { id: e.accountId, text: `@${e.name}` } },
-      { type: 'text', text: ` Déjà Vu thinks you have seen this before: ${notifyReason(e, (k) => visible.has(k))}.` },
+      { type: 'text', text: ` Foretold thinks you have seen this before: ${notifyReason(e, (k) => visible.has(k))}.` },
     ] });
   }
-  paragraphs.push({ type: 'paragraph', content: [{ type: 'text', text: 'Open the Déjà Vu panel on this issue to answer: same problem, related, or not yours. Posted automatically (admin setting triageNotify).', marks: [{ type: 'em' }] }] });
+  paragraphs.push({ type: 'paragraph', content: [{ type: 'text', text: 'Open the Foretold panel on this issue to answer: same problem, related, or not yours. Posted automatically (admin setting triageNotify).', marks: [{ type: 'em' }] }] });
   await jira.comment(issueKey, { type: 'doc', version: 1, content: paragraphs }, 'app');
 
   for (const e of plan.ping) await kvs.set(SENT(e.accountId!), { day, count: (sentToday[e.accountId!] ?? 0) + 1 });
@@ -89,7 +89,7 @@ export async function notifyScrumMaster(issueKey: string, c: TriageCase): Promis
   await jira.comment(issueKey, { type: 'doc', version: 1, content: [
     { type: 'paragraph', content: [
       { type: 'mention', attrs: { id: sm.accountId, text: `@${sm.name}` } },
-      { type: 'text', text: ` ${c.owner?.name ?? 'An expert'} took this (same problem as before). The fix ticket is drafted and waits for your approval in the Déjà Vu panel.` },
+      { type: 'text', text: ` ${c.owner?.name ?? 'An expert'} took this (same problem as before). The fix ticket is drafted and waits for your approval in the Foretold panel.` },
     ] },
     { type: 'paragraph', content: [{ type: 'text', text: 'Posted automatically (admin setting triageNotify).', marks: [{ type: 'em' }] }] },
   ] }, 'app');

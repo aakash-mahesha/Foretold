@@ -57,7 +57,7 @@ function description(draft: FixDraft | undefined, issueKey: string, site: string
   const content: any[] = [];
   for (const line of (draft?.description ?? '').split('\n').filter(Boolean)) content.push(para(text(line)));
   if (draft?.steps.length) content.push({ type: 'orderedList', content: draft.steps.map((s) => ({ type: 'listItem', content: [para(text(s))] })) });
-  content.push(para({ type: 'text', text: `From the triage of ${issueKey}, approved with Déjà Vu.`, marks: [{ type: 'link', attrs: { href: `${site}/browse/${issueKey}` } }] }));
+  content.push(para({ type: 'text', text: `From the triage of ${issueKey}, approved with Foretold.`, marks: [{ type: 'link', attrs: { href: `${site}/browse/${issueKey}` } }] }));
   return { type: 'doc', version: 1, content };
 }
 

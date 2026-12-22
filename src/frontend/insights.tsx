@@ -1,4 +1,4 @@
-// Jira global page "Déjà Vu insights": one page, a tab per audience, every number explained and every item linked.
+// Jira global page "Foretold insights": one page, a tab per audience, every number explained and every item linked.
 // Built from stored facts (rebuilt weekly with the "this time last year" digest), filtered to what the viewer can open.
 
 import React, { useEffect, useState } from 'react';
@@ -56,7 +56,7 @@ function Problems({ items, cols }: { items: ProblemSummary[]; cols: ('impact' | 
   );
 }
 
-/** The insights view, as a component (rendered in the Déjà Vu global page's Insights tab). */
+/** The insights view, as a component (rendered in the Foretold global page's Insights tab). */
 export const InsightsView = () => {
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -147,7 +147,7 @@ export const InsightsView = () => {
 
         <TabPanel>
           <Stack space="space.300">
-            <Text>The error lines that keep coming back, and the rules your team wrote after outages. Check a migration or diff against them before merging: ask the Déjà Vu agent in Rovo, or call the MCP tool check-change from your IDE.</Text>
+            <Text>The error lines that keep coming back, and the rules your team wrote after outages. Check a migration or diff against them before merging: ask the Foretold agent in Rovo, or call the MCP tool check-change from your IDE.</Text>
             <Problems items={d.problems} cols={['error', 'trend']} />
             <BrandTitle>{`Rules from your guides and ADRs (${d.rules.length})`}</BrandTitle>
             {d.rules.length ? d.rules.map((r) => (

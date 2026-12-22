@@ -8,7 +8,7 @@ import ForgeReconciler, {
   SectionMessage, Spinner, Stack, Text,
 } from '@forge/react';
 import { call } from './call';
-import { AskDejaVu } from './ask';
+import { AskForetold } from './ask';
 import type { BadgeDetail } from '../services/badge';
 import { BrandTitle, brandLook } from './theme';
 
@@ -27,7 +27,7 @@ const App = () => {
       .catch((e) => setError(String(e)));
   }, []);
 
-  if (error) return <SectionMessage appearance="error" title="Déjà Vu could not load this"><Text>{error}</Text></SectionMessage>;
+  if (error) return <SectionMessage appearance="error" title="Foretold could not load this"><Text>{error}</Text></SectionMessage>;
   if (!d) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Loading…</Text></Inline>;
   if (!d.label) return <Text>Nothing to report for this ticket.</Text>;
 
@@ -86,16 +86,16 @@ const App = () => {
         </Stack>
       ) : null}
 
-      <AskDejaVu facts={{ key: d.key, mode: d.mode ?? 'other', priorRepeats: d.repeats.length, openPromises: d.promises.length }} hint="Rovo explains why it keeps coming back and what to do now." />
+      <AskForetold facts={{ key: d.key, mode: d.mode ?? 'other', priorRepeats: d.repeats.length, openPromises: d.promises.length }} hint="Rovo explains why it keeps coming back and what to do now." />
 
-      <Text size="small" color="color.text.subtlest">Why each one matched, postmortems and documents to read first: Apps → Déjà Vu on this issue.</Text>
+      <Text size="small" color="color.text.subtlest">Why each one matched, postmortems and documents to read first: Apps → Foretold on this issue.</Text>
 
       <ModalTransition>
         {confirm ? (
           <Modal onClose={() => setConfirm(null)}>
             <ModalHeader><ModalTitle>{`Escalate ${confirm.key}?`}</ModalTitle></ModalHeader>
             <ModalBody>
-              <Text>{`Déjà Vu will add a comment to ${confirm.key} mentioning ${confirm.owner === 'Unassigned' ? 'nobody (it is unassigned)' : confirm.owner}, saying how long it has been open. The comment is posted as you.`}</Text>
+              <Text>{`Foretold will add a comment to ${confirm.key} mentioning ${confirm.owner === 'Unassigned' ? 'nobody (it is unassigned)' : confirm.owner}, saying how long it has been open. The comment is posted as you.`}</Text>
             </ModalBody>
             <ModalFooter>
               <Button appearance="subtle" onClick={() => setConfirm(null)}>Cancel</Button>

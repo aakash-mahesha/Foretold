@@ -73,14 +73,14 @@ export async function findRelatedAction(payload: ActionPayload, context?: Action
  */
 export async function automationHistoryAction(payload: ActionPayload) {
   const issueKey = str(payload.issueKey)?.toUpperCase();
-  if (!issueKey || !/^[A-Z][A-Z0-9_]+-\d+$/.test(issueKey)) return { errors: [{ message: `Déjà Vu needs a work item key such as OPS-51 (got "${str(payload.issueKey) ?? ''}"). Use {{issue.key}}.` }] };
+  if (!issueKey || !/^[A-Z][A-Z0-9_]+-\d+$/.test(issueKey)) return { errors: [{ message: `Foretold needs a work item key such as OPS-51 (got "${str(payload.issueKey) ?? ''}"). Use {{issue.key}}.` }] };
   try {
     const out = historyOutputs(await related({ issueKey }, 'user'));
     console.info(`deja-vu: automation history ${issueKey}: ${out.isRepeat ? `occurrence ${out.occurrence}` : 'no repeat'}, ${out.openPromises} open promises`);
     return out;
   } catch (e: any) {
     console.warn(`deja-vu: automation history failed for ${issueKey}`, e);
-    return { errors: [{ message: `Déjà Vu could not read the history of ${issueKey}: ${String(e?.message ?? e)}` }] };
+    return { errors: [{ message: `Foretold could not read the history of ${issueKey}: ${String(e?.message ?? e)}` }] };
   }
 }
 
@@ -147,7 +147,7 @@ export async function respondToTriageAction(payload: ActionPayload, context?: Ac
   const answer = ANSWERS[(str(payload.answer) ?? '').toLowerCase()];
   if (!issueKey || !answer) return { error: 'Need the issue (issueKey) and an answer: same, related or not-mine.' };
   const c = await caseForViewer(issueKey).catch(() => undefined);
-  if (!c) return { error: `${issueKey} has no triage case: Déjà Vu found no earlier history for it.` };
+  if (!c) return { error: `${issueKey} has no triage case: Foretold found no earlier history for it.` };
   const words = { same: `"Same problem, I'll take it" (you become the owner of the fix ticket; the scrum master approves it next)`, related: '"Related, different cause"', 'not-mine': '"Not mine"' }[answer];
   if (!yes(payload.confirmed)) {
     return { preview: true, wouldRecord: `On ${issueKey} (now: ${c.state}), record your answer ${words}.`, instruction: 'Nothing has been changed. Show this to the user and call again with confirmed=true only after they explicitly agree.' };
@@ -165,7 +165,7 @@ export async function getTriageAction(payload: ActionPayload) {
   try {
     if (issueKey) {
       const c = await caseForViewer(issueKey);
-      if (!c) return { issueKey, triage: 'No triage case: Déjà Vu found no earlier history for this issue.' };
+      if (!c) return { issueKey, triage: 'No triage case: Foretold found no earlier history for this issue.' };
       return {
         issueKey, title: c.summary?.title, state: c.state, occurrence: c.summary?.occurrence, openPromises: c.summary?.openPromises,
         whoToAsk: c.experts.map((e) => ({ name: e.name, why: e.reasons })), owner: c.owner?.name,
@@ -192,7 +192,7 @@ export async function getDecisionsAction(payload: ActionPayload) {
   try {
     if (pageId) {
       const h = await decisionForViewer(String(pageId));
-      return h ?? { note: 'This page is not a decision page (ADR, RFC, design or guide), so Déjà Vu does not track it as a decision.' };
+      return h ?? { note: 'This page is not a decision page (ADR, RFC, design or guide), so Foretold does not track it as a decision.' };
     }
     const stored = await listDecisions();
     const readable = await confluence.visiblePages(stored.map((d) => d.page.id));

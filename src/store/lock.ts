@@ -9,7 +9,7 @@ import { countWork } from './usage';
 
 /** Run `fn` unless another caller holds `name` (held at most `ttlMs`); returns undefined when busy. */
 export async function onceAtATime<T>(name: string, fn: () => Promise<T>, ttlMs = 60_000): Promise<T | undefined> {
-  // These are analyses a view starts; none while an admin has paused Déjà Vu (callers show what is stored).
+  // These are analyses a view starts; none while an admin has paused Foretold (callers show what is stored).
   if (await adminPaused().catch(() => false)) return undefined;
   const key = `lock:${name}`;
   const held = await kvs.get<{ token: string; at: number }>(key);

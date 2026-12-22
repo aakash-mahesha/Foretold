@@ -7,7 +7,7 @@ import ForgeReconciler, {
   SectionMessage, Select, Spinner, Stack, Strong, Text, Textfield, User, UserPicker, xcss,
 } from '@forge/react';
 import { call } from './call';
-import { AskDejaVu } from './ask';
+import { AskForetold } from './ask';
 import type { DebtItem, Hit, RelatedResult } from '../core/match';
 import type { Expert, ExpertResponse, FixDraft, TriageBrief, TriageCase } from '../core/triage';
 import type { ProblemProposal } from '../core/problem';
@@ -313,7 +313,7 @@ function ChangeRiskCard() {
       </BrandCard>
       {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
       <Inline space="space.100" alignBlock="center" shouldWrap>
-        <Text size="small" color="color.text.subtlest">{`For the change approvers. Read only: Déjà Vu does not set this request's Change risk field. Assessed ${risk.at.slice(0, 16).replace('T', ' ')} UTC from your incidents, postmortems, decisions and written rules${risk.hidden ? `; ${risk.hidden} item${risk.hidden > 1 ? 's' : ''} you cannot open ${risk.hidden > 1 ? 'are' : 'is'} left out` : ''}.`}</Text>
+        <Text size="small" color="color.text.subtlest">{`For the change approvers. Read only: Foretold does not set this request's Change risk field. Assessed ${risk.at.slice(0, 16).replace('T', ' ')} UTC from your incidents, postmortems, decisions and written rules${risk.hidden ? `; ${risk.hidden} item${risk.hidden > 1 ? 's' : ''} you cannot open ${risk.hidden > 1 ? 'are' : 'is'} left out` : ''}.`}</Text>
         <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={recheck}>Re-check</Button>
       </Inline>
     </Section>
@@ -362,7 +362,7 @@ function ProblemCard({ issueKey }: { issueKey: string }) {
       ) : p.draft ? (
         <Note title={`This is occurrence ${p.occurrence}: time for a Problem record`}>
           <Stack space="space.100">
-            <Text>{`It has happened ${p.occurrence} times (Déjà Vu proposes a Problem from ${p.threshold}). A Problem links all ${p.draft.incidents.length} incidents and holds the root-cause work, so the next occurrence is not treated as new.`}</Text>
+            <Text>{`It has happened ${p.occurrence} times (Foretold proposes a Problem from ${p.threshold}). A Problem links all ${p.draft.incidents.length} incidents and holds the root-cause work, so the next occurrence is not treated as new.`}</Text>
             <Text><Strong>{p.draft.summary}</Strong></Text>
             {preview ? p.draft.sections.map((sec) => (
               <Stack key={sec.heading} space="space.025">
@@ -382,7 +382,7 @@ function ProblemCard({ issueKey }: { issueKey: string }) {
           <Modal onClose={() => setConfirm(false)}>
             <ModalHeader><ModalTitle>Create this Problem?</ModalTitle></ModalHeader>
             <ModalBody>
-              <Text>{`Déjà Vu will create a Problem in ${issueKey.split('-')[0]} as you, titled "${p.draft.summary}", and link ${p.draft.incidents.join(', ')} to it ("causes"). The description lists the incidents, fixes, open promises and decisions, each with its link.`}</Text>
+              <Text>{`Foretold will create a Problem in ${issueKey.split('-')[0]} as you, titled "${p.draft.summary}", and link ${p.draft.incidents.join(', ')} to it ("causes"). The description lists the incidents, fixes, open promises and decisions, each with its link.`}</Text>
             </ModalBody>
             <ModalFooter>
               <Button appearance="subtle" onClick={() => setConfirm(false)}>Cancel</Button>
@@ -488,9 +488,9 @@ const App = () => {
       .catch(() => undefined);
   }, [res]);
 
-  if (waiting === 'indexing') return <Note title="Déjà Vu is indexing this site"><Text>The first index of your history is being built in the background. Reopen this issue in a minute or two.</Text></Note>;
-  if (waiting === 'unconfigured') return <Note title="Déjà Vu is not set up yet"><Text>A Jira admin can choose what to index under Apps → Déjà Vu (or click "Use demo settings" there).</Text></Note>;
-  if (error) return <SectionMessage appearance="error" title="Déjà Vu could not check this issue"><Text>{error}</Text></SectionMessage>;
+  if (waiting === 'indexing') return <Note title="Foretold is indexing this site"><Text>The first index of your history is being built in the background. Reopen this issue in a minute or two.</Text></Note>;
+  if (waiting === 'unconfigured') return <Note title="Foretold is not set up yet"><Text>A Jira admin can choose what to index under Apps → Foretold (or click "Use demo settings" there).</Text></Note>;
+  if (error) return <SectionMessage appearance="error" title="Foretold could not check this issue"><Text>{error}</Text></SectionMessage>;
   if (!res) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Looking for earlier occurrences…</Text></Inline>;
 
   const rec = res.recurrence;
@@ -546,7 +546,7 @@ const App = () => {
 
       {rec.items.length >= 2 ? <ComebackChart res={res} /> : null}
 
-      <AskDejaVu facts={{ key: res.query.key, mode: res.query.kind === 'incident' ? 'incident' : 'other', priorRepeats: rec.items.length, openPromises: promised.length }} />
+      <AskForetold facts={{ key: res.query.key, mode: res.query.kind === 'incident' ? 'incident' : 'other', priorRepeats: rec.items.length, openPromises: promised.length }} />
 
       {rec.count || res.debt.length ? <Triage /> : null}
 
@@ -668,7 +668,7 @@ const App = () => {
       {!rec.count && !res.debt.length && !docs.length && !res.related.length
         ? <Text>Nothing in the indexed history looks related to this issue.</Text> : null}
 
-      {paused ? <Text size="small" color="color.text.warning">Déjà Vu is paused by an admin: showing saved results; nothing new is analysed until it is resumed.</Text> : null}
+      {paused ? <Text size="small" color="color.text.warning">Foretold is paused by an admin: showing saved results; nothing new is analysed until it is resumed.</Text> : null}
       <Inline space="space.100" alignBlock="center" shouldWrap>
         <Text size="small" color="color.text.subtlest">{`Analysed ${analysedAt ? analysedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ''} when this issue was created or last changed · deterministic match over ${res.stats.indexed} indexed items, each result says why it matched.`}</Text>
         <Button appearance="subtle" isDisabled={busy} onClick={recheck}>Re-check</Button>
@@ -679,7 +679,7 @@ const App = () => {
           <Modal onClose={() => setConfirm(null)}>
             <ModalHeader><ModalTitle>Escalate {confirm.key}?</ModalTitle></ModalHeader>
             <ModalBody>
-              <Text>{`Déjà Vu will add a comment to ${confirm.key} mentioning ${confirm.assignee?.name ?? 'nobody (it is unassigned)'}, saying it has been open ${confirm.ageDays} days and that ${res.query.key} looks like a repeat. The comment is posted as you.`}</Text>
+              <Text>{`Foretold will add a comment to ${confirm.key} mentioning ${confirm.assignee?.name ?? 'nobody (it is unassigned)'}, saying it has been open ${confirm.ageDays} days and that ${res.query.key} looks like a repeat. The comment is posted as you.`}</Text>
             </ModalBody>
             <ModalFooter>
               <Button appearance="subtle" onClick={() => setConfirm(null)}>Cancel</Button>

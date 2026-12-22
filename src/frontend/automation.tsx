@@ -1,4 +1,4 @@
-// Configuration form of the Jira Automation action "Déjà Vu (Deja Vu): find related history" (item 22). One input, the work
+// Configuration form of the Jira Automation action "Foretold: find related history" (item 22). One input, the work
 // item to look up; it defaults to the smart value {{issue.key}}, so most rules need no change. Automation enables
 // "Next" only after the form has submitted its state once, so the default is submitted when the form opens.
 
@@ -25,10 +25,10 @@ const App = () => {
       <Textfield id="issueKey" name="issueKey" value={key} onChange={(e: any) => { const v = e?.target?.value ?? ''; setKey(v); view.submit({ issueKey: v }); }} />
       <HelperMessage>{`A key such as OPS-51, or a smart value. Leave ${DEFAULT_KEY} to use the rule's work item.`}</HelperMessage>
       <Text size="small">
-        Later steps can use the results as smart values, written like {'{{fetchedDejavuHistory.summary}}'}: isRepeat,
+        Later steps can use the results as smart values, written like {'{{fetchedForetoldHistory.summary}}'}: isRepeat,
         occurrence, earlierKeys, lastKey, lastFix, openPromises, overduePromises, promiseKeys, readFirstUrl and summary.
-        For example, add a comment with {'{{fetchedDejavuHistory.summary}}'}, or a condition on
-        {' {{fetchedDejavuHistory.isRepeat}}'} equals true. Only items the rule's actor can open are counted.
+        For example, add a comment with {'{{fetchedForetoldHistory.summary}}'}, or a condition on
+        {' {{fetchedForetoldHistory.isRepeat}}'} equals true. Only items the rule's actor can open are counted.
       </Text>
     </Stack>
   );
