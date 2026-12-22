@@ -2,10 +2,11 @@
 // who was asked, who answered, and an estimate of the meeting time saved (with its assumption shown).
 
 import React, { useEffect, useState } from 'react';
-import { DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, User } from '@forge/react';
+import { Box, DynamicTable, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text, User } from '@forge/react';
 import { call } from './call';
 import { KeyLinks } from './refs';
 import type { TriageCase } from '../core/triage';
+import { BrandHeader, brandLook, Note, tileXcss } from './theme';
 
 interface Board {
   cases: TriageCase[];
@@ -29,10 +30,12 @@ const when = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <Stack space="space.050">
-      <Heading size="medium">{String(value)}</Heading>
-      <Text size="small">{label}</Text>
-    </Stack>
+    <Box xcss={tileXcss}>
+      <Stack space="space.050">
+        <Heading size="medium">{String(value)}</Heading>
+        <Text size="small">{label}</Text>
+      </Stack>
+    </Box>
   );
 }
 
@@ -52,7 +55,7 @@ export const TriageBoard = () => {
     cells: [
       { key: 'issue', content: <Stack space="space.025"><Link href={c.summary?.url || `${board.site}/browse/${c.issueKey}`} openNewTab>{`${c.issueKey} ${c.summary?.title ?? ''}`}</Link><Text size="small">{c.summary?.services.join(', ') ?? ''}</Text></Stack> },
       { key: 'occ', content: <Text>{c.summary?.occurrence ? `#${c.summary.occurrence}` : '—'}</Text> },
-      { key: 'state', content: <Lozenge appearance={STATE[c.state].look}>{STATE[c.state].text}</Lozenge> },
+      { key: 'state', content: <Lozenge appearance={brandLook(STATE[c.state].look)}>{STATE[c.state].text}</Lozenge> },
       { key: 'asked', content: <Stack space="space.025">{c.experts.slice(0, 3).map((e) => (e.accountId ? <User key={e.accountId} accountId={e.accountId} /> : <Text key={e.name}>{e.name}</Text>))}</Stack> },
       { key: 'answers', content: <Text size="small">{c.responses.length ? c.responses.map((r) => `${r.name ?? 'someone'}: ${ANSWER[r.answer]}`).join(' · ') : 'No answer yet'}</Text> },
       { key: 'promises', content: <KeyLinks keys={c.summary?.openPromises ?? []} site={board.site} /> },
@@ -62,10 +65,7 @@ export const TriageBoard = () => {
 
   return (
     <Stack space="space.300">
-      <Stack space="space.100">
-        <Heading size="medium">Triage</Heading>
-        <Text>New issues that look like earlier ones, who was asked, and who took them. Experts answer from the issue panel or in Rovo, so cases are settled without a triage meeting.</Text>
-      </Stack>
+      <BrandHeader title="Triage" subtitle="New issues that look like earlier ones, who was asked, and who took them. Experts answer from the issue panel or in Rovo, so cases are settled without a triage meeting." />
 
       <Inline space="space.600" shouldWrap>
         <Stat label="Waiting for an expert" value={board.counts['awaiting-expert'] + board.counts.new} />
@@ -85,7 +85,7 @@ export const TriageBoard = () => {
           rows={rows}
           rowsPerPage={25}
         />
-      ) : <SectionMessage appearance="information" title="No triage cases yet"><Text>A case opens when a new or changed issue looks like earlier history.</Text></SectionMessage>}
+      ) : <Note title="No triage cases yet"><Text>A case opens when a new or changed issue looks like earlier history.</Text></Note>}
       <Text size="small"><Strong>Tip:</Strong> ask the Déjà Vu agent in Rovo "what's in triage today?" or "who should take OPS-53?".</Text>
     </Stack>
   );

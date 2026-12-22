@@ -14,6 +14,7 @@ import type { ProblemProposal } from '../core/problem';
 import type { ApprovalView } from '../services/approval';
 import type { ChangeRisk, RiskRef } from '../core/changerisk';
 import { debtSummary, docPurpose, matchLabel, occurrenceRows, occurrencesSummary, promisedAfter, readableReasons, relatedSummary } from '../core/explain';
+import { BrandHeader, BrandTitle, Note, brandLook } from './theme';
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
@@ -30,7 +31,7 @@ function Why({ hit }: { hit: Hit }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <Stack space="space.100">
-      <Heading size="xsmall">{title}</Heading>
+      <BrandTitle>{title}</BrandTitle>
       {children}
     </Stack>
   );
@@ -58,7 +59,7 @@ function CaseCard(p: {
     <Stack space="space.100">
       <Inline space="space.100" alignBlock="center">
         <Text><Strong>Triage case</Strong></Text>
-        <Lozenge appearance={STATE_LABEL[c.state].look}>{STATE_LABEL[c.state].text}</Lozenge>
+        <Lozenge appearance={brandLook(STATE_LABEL[c.state].look)}>{STATE_LABEL[c.state].text}</Lozenge>
       </Inline>
       <Text size="small"><Strong>Asked</Strong></Text>
       {c.experts.map((e) => (
@@ -78,7 +79,7 @@ function CaseCard(p: {
         <Stack space="space.100">
           <Text size="small">{`${mine ? `Your answer: ${ANSWER_LABEL[mine.answer]}. You can change it.` : isExpert ? 'You were asked: have you seen this before?' : 'Have you seen this before? Your answer is recorded as you.'}`}</Text>
           <Inline space="space.100" shouldWrap>
-            <Button appearance="primary" isDisabled={p.busy} onClick={() => p.answer('same')}>Same problem, I'll take it</Button>
+            <Button isDisabled={p.busy} onClick={() => p.answer('same')}>Same problem, I'll take it</Button>
             <Button isDisabled={p.busy} onClick={() => p.answer('related')}>Related, different cause</Button>
             <Button appearance="subtle" isDisabled={p.busy} onClick={() => p.setPicking(!p.picking)}>Not mine…</Button>
           </Inline>
@@ -162,12 +163,12 @@ function ApprovalCard({ tcase, onDone }: { tcase: TriageCase; onDone: (c: Triage
       <Label labelFor="dv-sprint">Sprint</Label>
       <Select inputId="dv-sprint" name="sprint" options={options} value={chosen} onChange={(o: any) => setSprint(o?.value === -1 || o === null ? undefined : o.value)} />
       {!sprints.length ? <Text size="small" color="color.text.subtlest">{`${view.defaults.project} has no scrum board with an open sprint: the ticket goes to the backlog.`}</Text> : null}
-      {view.defaults.reuseKey ? <SectionMessage appearance="information"><Text>{`${view.defaults.reuseKey} is an open promise that already covers this fix. Moving it avoids a duplicate ticket.`}</Text></SectionMessage> : null}
+      {view.defaults.reuseKey ? <Note><Text>{`${view.defaults.reuseKey} is an open promise that already covers this fix. Moving it avoids a duplicate ticket.`}</Text></Note> : null}
       {blocked ? <SectionMessage appearance="warning"><Text>{blocked}</Text></SectionMessage> : null}
       {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
       <Inline space="space.100" shouldWrap alignBlock="center">
-        {view.defaults.reuseKey ? <Button appearance="primary" isDisabled={busy || !!blocked} onClick={() => go(true)}>{`Move ${view.defaults.reuseKey} ${sprint !== undefined ? 'into the sprint' : 'to the assignee'}`}</Button> : null}
-        <Button appearance={view.defaults.reuseKey ? 'default' : 'primary'} isDisabled={busy || !!blocked || !view.permissions.createIssues || !title.trim()} onClick={() => go(false)}>Create new ticket</Button>
+        {view.defaults.reuseKey ? <Button isDisabled={busy || !!blocked} onClick={() => go(true)}>{`Move ${view.defaults.reuseKey} ${sprint !== undefined ? 'into the sprint' : 'to the assignee'}`}</Button> : null}
+        <Button isDisabled={busy || !!blocked || !view.permissions.createIssues || !title.trim()} onClick={() => go(false)}>Create new ticket</Button>
         <Button appearance="subtle" isDisabled={busy} onClick={drop}>Dismiss</Button>
         {busy ? <Spinner size="small" /> : null}
       </Inline>
@@ -235,7 +236,7 @@ function Triage() {
       {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
       {!brief ? (
         <Inline space="space.100" alignBlock="center">
-          {checked ? <Button appearance="primary" isDisabled={!!busy} onClick={() => getBrief(true)}>Write triage brief</Button> : null}
+          {checked ? <Button isDisabled={!!busy} onClick={() => getBrief(true)}>Write triage brief</Button> : null}
           {busy === 'brief' ? <Spinner size="small" /> : null}
         </Inline>
       ) : (
@@ -257,7 +258,7 @@ function Triage() {
           ) : (
             <Stack space="space.050">
               <Text><Strong>{`Draft: ${draft.draft.title}`}</Strong></Text>
-              {draft.draft.reuseKey ? <SectionMessage appearance="information"><Text>{`${draft.draft.reuseKey} is an open promise that already covers this fix: reuse it rather than creating a duplicate.`}</Text></SectionMessage> : null}
+              {draft.draft.reuseKey ? <Note><Text>{`${draft.draft.reuseKey} is an open promise that already covers this fix: reuse it rather than creating a duplicate.`}</Text></Note> : null}
               {draft.draft.description.split('\n').filter(Boolean).map((line, i) => <Text key={i} size="small">{line}</Text>)}
               {draft.draft.steps.map((st, i) => <Text key={`s${i}`} size="small">{`${i + 1}. ${st}`}</Text>)}
               <Text size="small" color="color.text.subtlest">{`${source(draft.draft)}${draft.note ? ` · ${draft.note}` : ''} · Draft only: nothing is created until the scrum master approves it above.`}</Text>
@@ -295,7 +296,7 @@ function ChangeRiskCard() {
             <Box key={i} xcss={rowBox}>
               <Stack space="space.050">
                 <Inline space="space.100" alignBlock="center" shouldWrap>
-                  <Lozenge appearance={r.level === 'high' ? 'removed' : 'moved'}>{r.level === 'high' ? 'High' : 'Medium'}</Lozenge>
+                  <Lozenge appearance={brandLook(r.level === 'high' ? 'removed' : 'moved')}>{r.level === 'high' ? 'High' : 'Medium'}</Lozenge>
                   <Text size="small">{r.text}</Text>
                 </Inline>
                 {r.quote ? <Text size="small" color="color.text.subtle">{`“${r.quote}”`}</Text> : null}
@@ -350,13 +351,13 @@ function ProblemCard({ issueKey }: { issueKey: string }) {
           <Inline space="space.100" alignBlock="center" shouldWrap>
             <Text>Known problem:</Text>
             <Link href={p.existing.url} openNewTab>{`${p.existing.key} ${p.existing.title}`}</Link>
-            <Lozenge appearance={p.existing.done ? 'success' : 'inprogress'}>{p.existing.status}</Lozenge>
+            <Lozenge appearance={brandLook(p.existing.done ? 'success' : 'inprogress')}>{p.existing.status}</Lozenge>
           </Inline>
           {p.existing.done ? <Text size="small">That problem is closed, but the failure came back: consider reopening it.</Text> : null}
           {p.unlinked.length ? <Button isDisabled={busy} onClick={link}>{`Link ${p.unlinked.join(', ')} to ${p.existing.key}`}</Button> : <Text size="small" color="color.text.subtlest">Every occurrence is linked to it.</Text>}
         </Stack>
       ) : p.draft ? (
-        <SectionMessage appearance="discovery" title={`This is occurrence ${p.occurrence}: time for a Problem record`}>
+        <Note title={`This is occurrence ${p.occurrence}: time for a Problem record`}>
           <Stack space="space.100">
             <Text>{`It has happened ${p.occurrence} times (Déjà Vu proposes a Problem from ${p.threshold}). A Problem links all ${p.draft.incidents.length} incidents and holds the root-cause work, so the next occurrence is not treated as new.`}</Text>
             <Text><Strong>{p.draft.summary}</Strong></Text>
@@ -367,11 +368,11 @@ function ProblemCard({ issueKey }: { issueKey: string }) {
               </Stack>
             )) : null}
             <Inline space="space.100" shouldWrap>
-              <Button appearance="primary" isDisabled={busy} onClick={() => setConfirm(true)}>{`Create Problem and link ${p.draft.incidents.length} incidents`}</Button>
+              <Button isDisabled={busy} onClick={() => setConfirm(true)}>{`Create Problem and link ${p.draft.incidents.length} incidents`}</Button>
               <Button appearance="subtle" onClick={() => setPreview(!preview)}>{preview ? 'Hide draft' : 'Preview draft'}</Button>
             </Inline>
           </Stack>
-        </SectionMessage>
+        </Note>
       ) : null}
       <ModalTransition>
         {confirm && p.draft ? (
@@ -382,7 +383,7 @@ function ProblemCard({ issueKey }: { issueKey: string }) {
             </ModalBody>
             <ModalFooter>
               <Button appearance="subtle" onClick={() => setConfirm(false)}>Cancel</Button>
-              <Button appearance="primary" isDisabled={busy} onClick={create}>Create Problem</Button>
+              <Button isDisabled={busy} onClick={create}>Create Problem</Button>
             </ModalFooter>
           </Modal>
         ) : null}
@@ -448,8 +449,8 @@ const App = () => {
   };
   useEffect(load, []);
 
-  if (waiting === 'indexing') return <SectionMessage appearance="information" title="Déjà Vu is indexing this site"><Text>The first index of your history is being built in the background. Reopen this issue in a minute or two.</Text></SectionMessage>;
-  if (waiting === 'unconfigured') return <SectionMessage appearance="information" title="Déjà Vu is not set up yet"><Text>A Jira admin can choose what to index under Apps → Déjà Vu (or click "Use demo settings" there).</Text></SectionMessage>;
+  if (waiting === 'indexing') return <Note title="Déjà Vu is indexing this site"><Text>The first index of your history is being built in the background. Reopen this issue in a minute or two.</Text></Note>;
+  if (waiting === 'unconfigured') return <Note title="Déjà Vu is not set up yet"><Text>A Jira admin can choose what to index under Apps → Déjà Vu (or click "Use demo settings" there).</Text></Note>;
   if (error) return <SectionMessage appearance="error" title="Déjà Vu could not check this issue"><Text>{error}</Text></SectionMessage>;
   if (!res) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Looking for earlier occurrences…</Text></Inline>;
 
@@ -493,11 +494,15 @@ const App = () => {
       <ChangeRiskCard />
 
       {rec.count ? (
-        <SectionMessage appearance="warning" title={`${ordinal(rec.count)} occurrence${rec.last90Days > 1 ? ` · ${rec.last90Days} in the last 90 days` : ''}`}>
-          <Text>First seen {day(rec.firstSeen)}. {promised.length ? `${promised.length} follow-up${promised.length > 1 ? 's' : ''} from earlier postmortems ${promised.length > 1 ? 'are' : 'is'} still open.` : 'No open follow-ups from earlier postmortems.'}</Text>
-        </SectionMessage>
+        <BrandHeader
+          title={`${ordinal(rec.count)} occurrence`}
+          subtitle={`First seen ${day(rec.firstSeen)}. ${promised.length ? `${promised.length} follow-up${promised.length > 1 ? 's' : ''} from earlier postmortems ${promised.length > 1 ? 'are' : 'is'} still open.` : 'No open follow-ups from earlier postmortems.'}`}
+        >
+          {rec.last90Days > 1 ? <Lozenge appearance="accent-lime" isBold>{`${rec.last90Days} in the last 90 days`}</Lozenge> : null}
+          {promised.length ? <Lozenge appearance="moved" isBold>{`${promised.length} promise${promised.length > 1 ? 's' : ''} open`}</Lozenge> : null}
+        </BrandHeader>
       ) : res.query.kind === 'incident' ? (
-        <SectionMessage appearance="information" title="No earlier incident with the same cause"><Text>Related history, if any, is listed below.</Text></SectionMessage>
+        <Note title="No earlier incident with the same cause"><Text>Related history, if any, is listed below.</Text></Note>
       ) : null}
 
       {rec.items.length >= 2 ? <ComebackChart res={res} /> : null}
@@ -521,7 +526,7 @@ const App = () => {
                 </Inline>
                 <Inline space="space.100" alignBlock="center" shouldWrap>
                   {d.overdueDays ? <Lozenge appearance="removed">{`${d.overdueDays} days overdue`}</Lozenge> : <Lozenge appearance="moved">{`open ${d.ageDays} days`}</Lozenge>}
-                  {d.statusText ? <Lozenge appearance={statusLozenge(d)}>{d.statusText}</Lozenge> : null}
+                  {d.statusText ? <Lozenge appearance={brandLook(statusLozenge(d))}>{d.statusText}</Lozenge> : null}
                   <Text size="small" color="color.text.subtle">{`${d.assignee?.name ?? 'Unassigned'}${promisedAfter(d.via) ? ` · promised after ${promisedAfter(d.via)}` : ''}`}</Text>
                   <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => setConfirm(d)}>Escalate</Button>
                 </Inline>
@@ -559,12 +564,12 @@ const App = () => {
                   <Text size="small">{short(r.hit.title)}</Text>
                 </Inline>
                 <Inline space="space.100" alignBlock="start" shouldWrap>
-                  {r.fixKind === 'stopgap' ? <Lozenge appearance="moved">Stop-gap</Lozenge> : r.fix ? <Lozenge appearance="success">Fix</Lozenge> : r.hit.status !== 'done' ? <Lozenge appearance="inprogress">Still open</Lozenge> : <Lozenge>No fix recorded</Lozenge>}
+                  {r.fixKind === 'stopgap' ? <Lozenge appearance="moved">Stop-gap</Lozenge> : r.fix ? <Lozenge appearance="success">Fix</Lozenge> : r.hit.status !== 'done' ? <Lozenge appearance="accent-lime">Still open</Lozenge> : <Lozenge>No fix recorded</Lozenge>}
                   {r.fix ? <Text size="small">{short(r.fix, 180)}</Text> : null}
                 </Inline>
                 <Inline space="space.100" alignBlock="center" shouldWrap>
                   <Text size="small" color="color.text.subtle">{r.hit.status === 'done' ? `Came back after ${r.cameBackAfterDays} days` : `${r.cameBackAfterDays} days before this one`}</Text>
-                  <Lozenge appearance={matchLabel(r.hit).look}>{matchLabel(r.hit).text}</Lozenge>
+                  <Lozenge appearance={brandLook(matchLabel(r.hit).look)}>{matchLabel(r.hit).text}</Lozenge>
                 </Inline>
                 {why ? <Why hit={r.hit} /> : null}
               </Stack>
@@ -583,7 +588,7 @@ const App = () => {
               <Box key={h.id} xcss={rowBox}>
                 <Stack space="space.050">
                   <Inline space="space.100" alignBlock="center" shouldWrap>
-                    <Lozenge appearance={d.kind === 'Postmortem' ? 'removed' : d.kind === 'Runbook' ? 'inprogress' : d.kind === 'Decision' ? 'moved' : 'default'}>{d.kind}</Lozenge>
+                    <Lozenge appearance={brandLook(d.kind === 'Postmortem' ? 'removed' : d.kind === 'Runbook' ? 'inprogress' : d.kind === 'Decision' ? 'moved' : 'default')}>{d.kind}</Lozenge>
                     <Link href={h.url} openNewTab>{short(h.title, 90)}</Link>
                   </Inline>
                   <Text size="small" color="color.text.subtle">{`${d.purpose}${d.source ? ` · ${d.source}` : ''} · written ${day(h.occurredAt)}`}</Text>
@@ -607,7 +612,7 @@ const App = () => {
                 <Inline space="space.100" alignBlock="center" shouldWrap>
                   <Link href={h.url} openNewTab>{h.id.startsWith('jira:') ? h.key : short(h.title, 90)}</Link>
                   {h.id.startsWith('jira:') ? <Text size="small">{short(h.title)}</Text> : null}
-                  <Lozenge appearance={matchLabel(h).look}>{matchLabel(h).text}</Lozenge>
+                  <Lozenge appearance={brandLook(matchLabel(h).look)}>{matchLabel(h).text}</Lozenge>
                 </Inline>
                 {why ? <Why hit={h} /> : null}
               </Stack>

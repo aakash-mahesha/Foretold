@@ -16,6 +16,7 @@ import { headline } from '../core/reproposal';
 import type { Reproposal } from '../core/reproposal';
 import type { RunbookView } from '../core/runbook';
 import type { MeetingCheck } from '../core/meetings';
+import { brandLook, Note } from './theme';
 
 type Meeting = MeetingCheck & { headline: string };
 
@@ -26,16 +27,17 @@ type Look = 'information' | 'warning' | 'error' | 'success' | 'discovery';
 /** A banner section that starts open and can be minimised to its title. */
 const Banner = ({ appearance, title, children }: { appearance: Look; title: string; children: React.ReactNode }) => {
   const [open, setOpen] = useState(true);
-  return (
-    <SectionMessage appearance={appearance} title={title}>
-      <Stack space="space.150">
-        <Inline alignInline="end">
-          <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>{open ? '▴ Minimise' : '▾ Expand'}</Button>
-        </Inline>
-        {open ? children : null}
-      </Stack>
-    </SectionMessage>
+  const body = (
+    <Stack space="space.150">
+      <Inline alignInline="end">
+        <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>{open ? '▴ Minimise' : '▾ Expand'}</Button>
+      </Inline>
+      {open ? children : null}
+    </Stack>
   );
+  // Warnings and errors keep Atlassian's yellow/red (they mean something); everything else is a Foretold note, never blue.
+  if (appearance === 'warning' || appearance === 'error') return <SectionMessage appearance={appearance} title={title}>{body}</SectionMessage>;
+  return <Note title={title}>{body}</Note>;
 };
 
 const quote = xcss({ borderLeftWidth: 'border.width.selected', borderLeftStyle: 'solid', borderLeftColor: 'color.border.warning', paddingLeft: 'space.100' });
@@ -76,7 +78,7 @@ const MeetingBanner = ({ m }: { m: Meeting }) => {
             <Inline space="space.100" alignBlock="center" shouldWrap>
               <Text size="small">{t.verdict === 'possible' ? 'Possibly' : t.ticket!.done ? 'Already done in' : 'Already tracked in'}</Text>
               <Link href={t.ticket!.url} openNewTab>{`${t.ticket!.key} ${t.ticket!.title}`}</Link>
-              <Lozenge appearance={t.ticket!.done ? 'success' : 'inprogress'}>{t.ticket!.status}</Lozenge>
+              <Lozenge appearance={brandLook(t.ticket!.done ? 'success' : 'inprogress')}>{t.ticket!.status}</Lozenge>
               {t.ticket!.assignee ? <Text size="small" color="color.text.subtlest">{t.ticket!.assignee}</Text> : null}
             </Inline>
           </Stack>
@@ -214,7 +216,7 @@ const DecisionBanner = ({ h }: { h: Health }) => {
             <Text size="small" color="color.text.subtlest">{`Checked ${h.at.slice(0, 16).replace('T', ' ')} UTC, when this page or a matching incident last changed.`}</Text>
           </Stack>
               </ModalBody>
-              <ModalFooter><Button appearance="primary" onClick={() => setOpen(false)}>Close</Button></ModalFooter>
+              <ModalFooter><Button onClick={() => setOpen(false)}>Close</Button></ModalFooter>
             </Modal>
           ) : null}
         </ModalTransition>

@@ -26,7 +26,7 @@ export function AskDejaVu({ facts, prompt, hint }: { facts?: AskFacts; prompt?: 
 
   return (
     <Inline space="space.100" alignBlock="center" shouldWrap>
-      <Button appearance="discovery" onClick={open}>Ask Déjà Vu</Button>
+      <Button onClick={open}>Ask Déjà Vu</Button>
       <Text size="small" color="color.text.subtlest">{failed ? 'Rovo chat could not be opened here. Ask the Déjà Vu agent in Rovo instead.' : hint ?? 'Rovo explains the pattern, why fixes did not stick, and what to do now.'}</Text>
     </Inline>
   );

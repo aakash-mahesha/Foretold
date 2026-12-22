@@ -7,6 +7,7 @@ import ForgeReconciler, { Box, Button, Heading, Inline, Link, Lozenge, Modal, Mo
 import { view } from '@forge/bridge';
 import { call } from './call';
 import type { QueueCluster, QueueView } from '../core/queue';
+import { BrandHeader, brandLook } from './theme';
 
 const box = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'radius.medium', padding: 'space.150' });
 const short = (t: string, n = 80) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
@@ -45,8 +46,7 @@ const App = () => {
 
   return (
     <Stack space="space.200">
-      <Heading size="medium">Open incidents by known cause</Heading>
-      <Text>{v.openTotal ? `${grouped} of ${v.openTotal} open incident${v.openTotal > 1 ? 's' : ''} repeat a known problem, in ${v.clusters.length} group${v.clusters.length === 1 ? '' : 's'}. Handle each group once: link its tickets to the Problem, and push the fix that is still open.` : 'No open incidents in this project.'}</Text>
+      <BrandHeader title="Open incidents by known cause" subtitle={v.openTotal ? `${grouped} of ${v.openTotal} open incident${v.openTotal > 1 ? 's' : ''} repeat a known problem, in ${v.clusters.length} group${v.clusters.length === 1 ? '' : 's'}. Handle each group once: link its tickets to the Problem, and push the fix that is still open.` : 'No open incidents in this project.'} />
       {notice ? <SectionMessage appearance={notice.ok ? 'success' : 'error'}><Text>{notice.text} {notice.url ? <Link href={notice.url} openNewTab>Open it</Link> : null}</Text></SectionMessage> : null}
 
       {v.clusters.map((c) => (
@@ -72,8 +72,8 @@ const App = () => {
               <Inline space="space.100" alignBlock="center" shouldWrap>
                 <Text size="small">Problem:</Text>
                 <Link href={c.problemRecord.url} openNewTab>{`${c.problemRecord.key} ${short(c.problemRecord.title, 60)}`}</Link>
-                <Lozenge appearance={c.problemRecord.done ? 'success' : 'inprogress'}>{c.problemRecord.status ?? (c.problemRecord.done ? 'Done' : 'Open')}</Lozenge>
-                {c.unlinked.length ? <Button appearance="primary" isDisabled={busy} onClick={() => setConfirm({ c, action: 'link' })}>{`Link ${c.unlinked.length} open ticket${c.unlinked.length > 1 ? 's' : ''} to ${c.problemRecord.key}`}</Button> : <Text size="small" color="color.text.subtlest">Every open ticket is linked to it.</Text>}
+                <Lozenge appearance={brandLook(c.problemRecord.done ? 'success' : 'inprogress')}>{c.problemRecord.status ?? (c.problemRecord.done ? 'Done' : 'Open')}</Lozenge>
+                {c.unlinked.length ? <Button isDisabled={busy} onClick={() => setConfirm({ c, action: 'link' })}>{`Link ${c.unlinked.length} open ticket${c.unlinked.length > 1 ? 's' : ''} to ${c.problemRecord.key}`}</Button> : <Text size="small" color="color.text.subtlest">Every open ticket is linked to it.</Text>}
               </Inline>
             ) : (
               <Inline space="space.100" alignBlock="center" shouldWrap>
@@ -105,7 +105,7 @@ const App = () => {
             </ModalBody>
             <ModalFooter>
               <Button appearance="subtle" onClick={() => setConfirm(null)}>Cancel</Button>
-              <Button appearance="primary" isDisabled={busy} onClick={act}>{confirm.action === 'link' ? 'Link them' : 'Create Problem'}</Button>
+              <Button isDisabled={busy} onClick={act}>{confirm.action === 'link' ? 'Link them' : 'Create Problem'}</Button>
             </ModalFooter>
           </Modal>
         ) : null}
