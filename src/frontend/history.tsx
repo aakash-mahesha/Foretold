@@ -56,7 +56,7 @@ const App = () => {
           title={`History of this problem (${h.issueKey}): the ${ordinal(n)} occurrence`}
           subtitle={`First seen ${p.pattern?.firstSeen ?? '—'}; ${p.pattern?.inLast90Days ?? 0} in the last 90 days.${p.pattern?.commonError ? ` Shared error: "${p.pattern.commonError}".` : ''}`}
         >
-          {p.pattern?.trend === 'accelerating' ? <Lozenge appearance="moved" isBold>Coming back faster</Lozenge> : null}
+          {p.pattern?.trend === 'accelerating' ? <Lozenge appearance="moved">Coming back faster</Lozenge> : null}
         </BrandHeader>
       ) : <BrandHeader title={`History of this problem (${h.issueKey})`} subtitle="No earlier occurrence of this problem was found." />}
 

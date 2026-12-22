@@ -16,13 +16,13 @@ import type { ChangeRisk, RiskRef } from '../core/changerisk';
 import type { FixTrail } from '../core/graph';
 import { teamLine } from '../core/graph';
 import { debtSummary, docPurpose, matchLabel, occurrenceRows, occurrencesSummary, promisedAfter, readableReasons, relatedSummary } from '../core/explain';
-import { BrandCard, BrandHeader, brandLook, BrandTitle, Note } from './theme';
+import { BrandCard, BrandHeader, brandLook, BrandTitle, flowRow, Note } from './theme';
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
 const statusLozenge = (h: Hit) => (h.status === 'done' ? 'success' : h.status === 'inprogress' ? 'inprogress' : 'new');
 
-const rowBox = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'radius.medium', padding: 'space.100' });
+const rowBox = flowRow;
 const short = (t: string, n = 80) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
 
 /** The raw match evidence, readable, shown only on request. */
@@ -537,8 +537,8 @@ const App = () => {
           title={`${ordinal(rec.count)} occurrence`}
           subtitle={`First seen ${day(rec.firstSeen)}. ${promised.length ? `${promised.length} follow-up${promised.length > 1 ? 's' : ''} from earlier postmortems ${promised.length > 1 ? 'are' : 'is'} still open.` : 'No open follow-ups from earlier postmortems.'}`}
         >
-          {rec.last90Days > 1 ? <Lozenge appearance="accent-lime" isBold>{`${rec.last90Days} in the last 90 days`}</Lozenge> : null}
-          {promised.length ? <Lozenge appearance="moved" isBold>{`${promised.length} promise${promised.length > 1 ? 's' : ''} open`}</Lozenge> : null}
+          {rec.last90Days > 1 ? <Lozenge appearance="accent-lime">{`${rec.last90Days} in the last 90 days`}</Lozenge> : null}
+          {promised.length ? <Lozenge appearance="moved">{`${promised.length} promise${promised.length > 1 ? 's' : ''} open`}</Lozenge> : null}
         </BrandHeader>
       ) : res.query.kind === 'incident' ? (
         <Note title="No earlier incident with the same cause"><Text>Related history, if any, is listed below.</Text></Note>
