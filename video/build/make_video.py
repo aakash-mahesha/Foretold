@@ -36,6 +36,7 @@ FINAL = '--final' in sys.argv  # refuse to finish while a slate or the guide voi
 W, H, FPS = 1920, 1080, 30
 TTS_VOICE, TTS_RATE = 'Samantha', '178'
 LEAD, TAIL, GAP = 0.6, 0.7, 0.35  # seconds of air before the first line, after the last, between lines
+NO_FADE_AFTER = {3, 4}  # no fade between scene n and n+1: scenes 3, 4 and 5 are one continuous take
 
 # Constellation palette
 NIGHT, LIME, SAGE, MIST = '#0D2119', '#D6FF3D', '#7FA58C', '#E8EFE5'
@@ -321,7 +322,10 @@ def build_scene(s, tmp):
         nxt = f'[v{i}]'
         filt.append(f"{last}[{i + 1}:v]overlay=0:0:enable='between(t,{a:.3f},{b:.3f})'{nxt}")
         last = nxt
-    filt.append(f"{last}fade=t=in:st=0:d=0.25,fade=t=out:st={max(0, dur - 0.25):.3f}:d=0.25[vout]")
+    # Fade each scene in and out, except across a continuous take (scenes 3 to 5 are one take, no dip to black).
+    fades = ([] if s['n'] - 1 in NO_FADE_AFTER else ['fade=t=in:st=0:d=0.25']) \
+        + ([] if s['n'] in NO_FADE_AFTER else [f'fade=t=out:st={max(0, dur - 0.25):.3f}:d=0.25'])
+    filt.append(f"{last}{','.join(fades) or 'null'}[vout]")
     n_img = len(chunks) + 1
     inputs += ['-f', 'lavfi', '-t', f'{dur:.3f}', '-i', 'anullsrc=r=48000:cl=stereo']
     mix = [f'[{n_img}:a]']
