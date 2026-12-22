@@ -1,4 +1,4 @@
-// Dashboard gadget "Déjà Vu: is it getting better?" (Phase 7): the repeat rate and the promise debt month by month,
+// Dashboard gadget "Déjà Vu (Deja Vu): is it getting better?" (Phase 7): the repeat rate and the promise debt month by month,
 // from the insights facts, counting only what the viewer can open. Edit mode picks the lines and how many months.
 
 import React, { useEffect, useState } from 'react';

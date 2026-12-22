@@ -26,7 +26,7 @@ Matching is deterministic and explained: every result lists the reason (the same
 | Issue badge ("History") | A tag on incidents and promises, such as "Seen 4 times before" or "Promised, 9 months late"; the flyout lists what it counted. Silent on other tickets |
 | Déjà Vu page (Apps → Déjà Vu) | **Insights**, a tab per audience with charts: Leadership (repeat rate, hours of impact from repeats, incidents per month first-time vs repeat, recurring problems), Customer-facing (incidents per service, known issues, what to tell a customer), Planning (promise debt by owner and age, decisions to revisit), Engineering (recurring error lines, the team's rules), This time last year (the coming weeks a year ago, problems that come back yearly). **Triage**: every case, who was asked, who took it, hours saved (estimate) |
 | Confluence page banner | On decision pages whose stated risk came true since they were written: matching incidents, revisit conditions met (with the incident's own words), open promises, a per-quarter chart |
-| Confluence macro "Déjà Vu: history of this problem" | For postmortem templates: earlier occurrences, how each was fixed and how soon it came back (chart), why fixes did not stick, open promises, decisions involved |
+| Confluence macro "Déjà Vu (Deja Vu): history of this problem" | For postmortem templates: earlier occurrences, how each was fixed and how soon it came back (chart), why fixes did not stick, open promises, decisions involved |
 | Sprint / backlog action "Déjà Vu: before you start" | Planned items that touch what broke before, build on a decision to revisit, resemble a rejected idea, or have open promises in their area, with a chart |
 | Workflow rules | Validator *a repeat needs a follow-up* (resolve), condition *promise still needed* (hides "Won't do" on a promise whose problem came back), post function *follow-up note on resolve* |
 | JSM portal | **Known issues right now** on the request form: incidents an agent published, with the workaround and the report count |
@@ -81,8 +81,8 @@ Then, in Jira, go to **⚙ Settings → Apps → Déjà Vu**:
 3. Open an incident and the **Déjà Vu** panel from the issue's **Apps** button.
 
 Optional:
-- **Workflow rules:** in the incident workflow, add the validator *Déjà Vu: a repeat needs a follow-up* and the post function *Déjà Vu: follow-up note on resolve* to the resolve transition; in the action item workflow, add the condition *Déjà Vu: promise still needed* to the "Won't do" transition.
-- **Postmortem template:** insert the macro *Déjà Vu: history of this problem*.
+- **Workflow rules:** in the incident workflow, add the validator *Déjà Vu (Deja Vu): a repeat needs a follow-up* and the post function *Déjà Vu (Deja Vu): follow-up note on resolve* to the resolve transition; in the action item workflow, add the condition *Déjà Vu (Deja Vu): promise still needed* to the "Won't do" transition.
+- **Postmortem template:** insert the macro *Déjà Vu (Deja Vu): history of this problem*.
 - **MCP:** enable the Déjà Vu MCP server under Connected apps, then call `check-change` with a diff from your IDE.
 
 ## Development workflow

@@ -2,10 +2,10 @@
 //
 //   validator      "Déjà Vu: repeat needs a follow-up". Resolving an incident that is a repeat needs a linked follow-up
 //                  (an action item, a Problem, or a fix ticket); the message names the occurrence and what to link.
-//   condition      "Déjà Vu: promise still needed". Hides a transition (e.g. "Won't do") on an action item whose problem
+//   condition      "Déjà Vu (Deja Vu): promise still needed". Hides a transition (e.g. "Won't do") on an action item whose problem
 //                  came back while it was open. A Jira expression reading the issue property `deja-vu-guard`, which the
 //                  app keeps current, so it costs nothing when Jira evaluates it.
-//   post function  "Déjà Vu: follow-up note on resolve". When a repeat incident is resolved, comments the open promises
+//   post function  "Déjà Vu (Deja Vu): follow-up note on resolve". When a repeat incident is resolved, comments the open promises
 //                  and the drafted fix ticket, once per resolution.
 //
 // All three read stored data (the incident's analysis, the guard property): no match runs inside a transition.

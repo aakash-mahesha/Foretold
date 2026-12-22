@@ -64,7 +64,7 @@ const textOf = (id: string): IncidentText | undefined => {
 
 // ---------- item 15: decision revisit ----------
 
-const dec = { verdictRight: 0, verdictTotal: 0, condRight: 0, condTotal: 0, tp: 0, fp: 0, fn: 0, forbidden: 0 };
+const dec = { verdictRight: 0, verdictTotal: 0, condRight: 0, condTotal: 0, tp: 0, fp: 0, fn: 0, forbidden: 0, revisitRight: 0, revisitTotal: 0 };
 const decRows: string[] = [];
 const verdicts = new Map<string, DecisionVerdict>(); // every decision page's verdict, for the planning check
 for (const [seedId, want] of Object.entries<any>(labels.decisions)) {
@@ -77,6 +77,19 @@ for (const [seedId, want] of Object.entries<any>(labels.decisions)) {
   const h = buildDecisionHealth(m, res, ids.map(textOf).filter((x): x is IncidentText => !!x), cfg, NOW, cited);
 
   verdicts.set(m.doc.key, { verdict: h.verdict, headline: h.headline });
+
+  // "Revisited: <date>" on the page: written today, the banner clears (nothing counts); written the day before the
+  // latest incident, only the incidents after that day count. The page text is the only thing changed.
+  if (h.incidents.length) {
+    const revisit = (d: string) => buildDecisionHealth({ ...m, content: { ...m.content, text: `${m.content.text}\nRevisited: ${d}` } }, res, ids.map(textOf).filter((x): x is IncidentText => !!x), cfg, NOW, cited);
+    const today = revisit(NOW.slice(0, 10));
+    const before = new Date(Date.parse(h.incidents[h.incidents.length - 1].date) - 86_400_000).toISOString().slice(0, 10);
+    const mid = revisit(before);
+    const wantMid = h.incidents.filter((i) => i.date > before).map((i) => i.key).join(',');
+    const ok = today.verdict === 'quiet' && !today.incidents.length && mid.incidents.map((i) => i.key).join(',') === wantMid && mid.revisitedAt === before;
+    dec.revisitTotal++; if (ok) dec.revisitRight++;
+    if (!ok) decRows.push(`${seedId}: revisit check failed (today ${today.verdict}/${today.incidents.length}, after ${before}: ${mid.incidents.map((i) => i.key).join(',') || '-'} want ${wantMid || '-'})`);
+  }
   const verdictOk = want.verdict === 'not-revisit' ? h.verdict !== 'revisit' : h.verdict === want.verdict;
   dec.verdictTotal++; if (verdictOk) dec.verdictRight++;
   if (typeof want.conditionMet === 'boolean') { dec.condTotal++; if (h.conditions.some((c) => c.met) === want.conditionMet) dec.condRight++; }
@@ -551,6 +564,8 @@ const summary: Record<string, number> = {
   decisionIncidentPrecision: +(dec.tp / Math.max(dec.tp + dec.fp, 1)).toFixed(3),
   decisionIncidentRecall: +(dec.tp / Math.max(dec.tp + dec.fn, 1)).toFixed(3),
   decisionForbiddenIncidents: dec.forbidden,
+  decisionRevisitedOk: +(dec.revisitRight / Math.max(dec.revisitTotal, 1)).toFixed(3), // a "Revisited: <date>" line clears / narrows the banner
+  decisionRevisitedCases: dec.revisitTotal,
 };
 
 if (chgRows.length) { console.log('change checks'); for (const r of chgRows) console.log(`  ${r}`); }

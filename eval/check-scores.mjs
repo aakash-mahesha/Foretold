@@ -25,6 +25,8 @@ const FEATURE_MIN = {
   decisionConditionAccuracy: 1, // "revisit when" conditions called met only when an incident proves it
   decisionIncidentPrecision: 0.9, // incidents on a decision banner that really belong to its risk
   decisionIncidentRecall: 0.85,
+  decisionRevisitedOk: 1, // "Revisited: <date>" on a decision page: banner clears, then counts only later incidents
+  decisionRevisitedCases: 3, // decision pages the revisit check ran on (so it cannot pass by testing nothing)
   problemStateAccuracy: 0.9, // Problem proposed exactly from the 3rd occurrence of a planted cluster
   problemLinkPrecision: 0.95, // incidents a proposed Problem would link that really belong to the cluster
   planFlagPrecision: 0.65, // incidents/decisions flagged on planned items that are among their labelled history
