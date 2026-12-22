@@ -67,10 +67,35 @@ export interface DecisionHealth {
   verdict: 'revisit' | 'watch' | 'quiet';
   headline: string;
   at: string;
+  /** "Revisited: 2026-12-22" on the page: only incidents after this day count (the team reviewed the earlier ones). */
+  revisitedAt?: string;
 }
 
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
 const DAY = 86_400_000;
+
+/**
+ * The latest "Revisited: 2026-12-22" (also "Reviewed", "Last reviewed", "Revisited on") the page states, not after
+ * today. Writing it is how a team says "we looked at this decision again": the incidents up to that day were seen,
+ * so the banner clears and returns only for incidents after it. A plain edit does not count (a typo fix would
+ * otherwise hide a real risk), and the date stays on the page for every reader.
+ */
+export function revisitedOn(text: string, now: string): string | undefined {
+  const re = /\b(?:last\s+)?(?:revisited|reviewed|re-reviewed)\b\s*(?:on\b)?\s*:?\s*\**\s*(\d{4}-\d{2}-\d{2})\b/gi;
+  let best: string | undefined;
+  for (const m of text.matchAll(re)) {
+    const d = m[1];
+    if (Number.isNaN(Date.parse(d)) || d > now.slice(0, 10)) continue;
+    if (!best || d > best) best = d;
+  }
+  return best;
+}
+
+/** The moment from which incidents count: the end of the revisit day, or when the page was written. */
+const countFrom = (written: string, revisited?: string) => {
+  const r = revisited ? `${revisited}T23:59:59.999Z` : undefined;
+  return r && r > written ? r : written;
+};
 
 /** A decision page: what Déjà Vu treats as a "living decision". */
 export function isDecision(doc: Mapped['doc']): boolean {
@@ -195,15 +220,18 @@ export function riskQuery(m: Mapped): Stored | undefined {
 }
 
 /** Verdict and headline from the counts: any condition met or 3+ matching incidents means "revisit". */
-function judge(n: number, met: number, superseded: boolean, since: string, now: string): Pick<DecisionHealth, 'verdict' | 'headline'> {
+function judge(n: number, met: number, superseded: boolean, since: string, now: string, revisited?: string): Pick<DecisionHealth, 'verdict' | 'headline'> {
   const verdict: DecisionHealth['verdict'] = superseded ? 'quiet' : met || n >= 3 ? 'revisit' : n ? 'watch' : 'quiet';
   const months = Math.max(1, Math.round((Date.parse(now) - Date.parse(since)) / DAY / 30));
   const s = n === 1 ? '' : 's', es = n === 1 ? 'es' : '';
+  const when = revisited ? `since it was last revisited on ${revisited}` : 'since it was written';
   const headline = verdict === 'revisit'
-    ? `Revisit this decision: ${n} incident${s} since it was written match${es} its stated risk${met ? `, and ${met === 1 ? 'a revisit condition is' : `${met} revisit conditions are`} met` : ''}.`
+    ? `Revisit this decision: ${n} incident${s} ${when} match${es} its stated risk${met ? `, and ${met === 1 ? 'a revisit condition is' : `${met} revisit conditions are`} met` : ''}.`
     : verdict === 'watch'
-      ? `Watch: ${n} incident${s} since this was written match${es} its stated risk.`
-      : superseded ? 'This decision is no longer in force.' : `No incident in the ${months} month${months === 1 ? '' : 's'} since this was written matches its stated risk.`;
+      ? `Watch: ${n} incident${s} ${when} match${es} its stated risk.`
+      : superseded ? 'This decision is no longer in force.'
+        : revisited ? `No incident since this decision was last revisited on ${revisited} matches its stated risk.`
+          : `No incident in the ${months} month${months === 1 ? '' : 's'} since this was written matches its stated risk.`;
   return { verdict, headline };
 }
 
@@ -221,7 +249,7 @@ export function forViewer(h: DecisionHealth, visible: Set<string>): DecisionHeal
     ...h, incidents, conditions,
     openPromises: h.openPromises.filter((p) => visible.has(p.key)),
     byQuarter: h.byQuarter.map((q) => ({ quarter: q.quarter, incidents: counts.get(q.quarter) ?? 0 })),
-    ...judge(incidents.length, conditions.filter((c) => c.met).length, superseded, h.page.date, h.at),
+    ...judge(incidents.length, conditions.filter((c) => c.met).length, superseded, countFrom(h.page.date, h.revisitedAt), h.at, h.revisitedAt),
     hidden: h.incidents.length - incidents.length,
   };
 }
@@ -297,9 +325,11 @@ function citedHit(c: Cited): Hit {
 export function buildDecisionHealth(m: Mapped, res: RelatedResult | undefined, texts: IncidentText[], cfg: MatchConfig, now = new Date().toISOString(), cited: Cited[] = []): DecisionHealth {
   const sec = riskSections(m.content);
   const { conditions, next } = splitRevisit(sec?.revisit ?? '');
-  const matched = res ? riskIncidents(res, m.doc.occurredAt) : [];
+  const revisited = revisitedOn(m.content.text, now);
+  const since = countFrom(m.doc.occurredAt, revisited);
+  const matched = res ? riskIncidents(res, since) : [];
   const byId = new Map(matched.map((h) => [h.id, h]));
-  for (const c of cited) {
+  for (const c of cited.filter((x) => x.s.doc.occurredAt > since)) {
     const h = byId.get(c.s.doc.id);
     if (h) h.reasons = [...h.reasons, { kind: 'link', text: c.why }];
     else byId.set(c.s.doc.id, citedHit(c));
@@ -312,10 +342,10 @@ export function buildDecisionHealth(m: Mapped, res: RelatedResult | undefined, t
   }));
   const counts = new Map<string, number>();
   for (const h of hits) counts.set(quarterOf(h.occurredAt), (counts.get(quarterOf(h.occurredAt)) ?? 0) + 1);
-  const byQuarter = quarters(m.doc.occurredAt, now).map((q) => ({ quarter: q, incidents: counts.get(q) ?? 0 }));
+  const byQuarter = quarters(since, now).map((q) => ({ quarter: q, incidents: counts.get(q) ?? 0 }));
 
   const superseded = /supersed|rejected|deprecated/i.test(m.doc.statusText ?? '');
-  const { verdict, headline } = judge(hits.length, checked.filter((c) => c.met).length, superseded, m.doc.occurredAt, now);
+  const { verdict, headline } = judge(hits.length, checked.filter((c) => c.met).length, superseded, since, now, revisited);
 
   return {
     version: 1,
@@ -329,5 +359,6 @@ export function buildDecisionHealth(m: Mapped, res: RelatedResult | undefined, t
     verdict,
     headline,
     at: now,
+    revisitedAt: revisited,
   };
 }
