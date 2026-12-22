@@ -8,6 +8,7 @@ import ForgeReconciler, {
 import { call } from './call';
 import { RefList } from './refs';
 import type { PlanReport } from '../core/plan';
+import { BrandHeader, brandLook } from './theme';
 
 const card = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'radius.medium', padding: 'space.150' });
 // Short names for the chart axis.
@@ -31,15 +32,14 @@ const App = () => {
   const chart = (Object.keys(LABEL) as (keyof typeof LABEL)[]).map((k) => ({ risk: LABEL[k], items: r.counts[k] })).filter((x) => x.items > 0);
   return (
     <Stack space="space.200">
-      <Heading size="medium">{`Before you start: ${r.scope}`}</Heading>
-      <Text>{`${r.risky} of ${r.items.length} planned stories and epics touch history worth knowing about. Each warning links the incident, decision or promise behind it.`}</Text>
+      <BrandHeader title={`Before you start: ${r.scope}`} subtitle={`${r.risky} of ${r.items.length} planned stories and epics touch history worth knowing about. Each warning links the incident, decision or promise behind it.`} />
       {r.skipped ? <Text size="small" color="color.text.subtlest">{`${r.skipped} postmortem follow-up(s) and incident tickets are left out: they are the promises themselves, shown as warnings where they apply.`}</Text> : null}
       {chart.length ? <BarChart data={chart} xAccessor="risk" yAccessor="items" title="Planned items per kind of risk" height={240} hideMenu /> : null}
       {r.items.filter((i) => i.risk !== 'none').map((i) => (
         <Box key={i.key} xcss={card}>
           <Stack space="space.100">
             <Inline space="space.100" alignBlock="center" shouldWrap>
-              <Lozenge appearance={LOOK[i.risk]}>{i.risk === 'high' ? 'High risk' : 'Worth a look'}</Lozenge>
+              <Lozenge appearance={brandLook(LOOK[i.risk])}>{i.risk === 'high' ? 'High risk' : 'Worth a look'}</Lozenge>
               <Link href={i.url} openNewTab>{`${i.key} ${i.title}`}</Link>
               {i.status ? <Lozenge>{i.status}</Lozenge> : null}
             </Inline>

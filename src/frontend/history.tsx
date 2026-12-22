@@ -10,6 +10,7 @@ import { call } from './call';
 import { KeyLinks, siteOf } from './refs';
 import type { EvidencePack } from '../core/evidence';
 import type { ProblemHistory } from '../services/history';
+import { BrandHeader, brandLook, BrandTitle, Note } from './theme';
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 
@@ -32,7 +33,7 @@ const App = () => {
   }, [config?.issueKey]);
 
   if (error) return <SectionMessage appearance="error" title="Déjà Vu could not load the history"><Text>{error}</Text></SectionMessage>;
-  if (none) return <SectionMessage appearance="information" title="History of this problem"><Text>{none}</Text></SectionMessage>;
+  if (none) return <Note title="History of this problem"><Text>{none}</Text></Note>;
   if (!h) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Loading the history of this problem…</Text></Inline>;
 
   const p = h.pack;
@@ -50,7 +51,7 @@ const App = () => {
 
   return (
     <Stack space="space.200">
-      <Heading size="small">{`History of this problem (${h.issueKey})`}</Heading>
+      <BrandHeader title={`History of this problem (${h.issueKey})`} />
       {n > 1 ? (
         <SectionMessage appearance="warning" title={`This is the ${ordinal(n)} occurrence${p.pattern?.trend === 'accelerating' ? ', and it is coming back faster' : ''}.`}>
           <Text>
@@ -81,7 +82,7 @@ const App = () => {
           {p.openPromises.map((x) => (
             <Inline key={x.key} space="space.100" alignBlock="center" shouldWrap>
               <Link href={x.url} openNewTab>{`${x.key} ${x.title}`}</Link>
-              <Lozenge appearance={x.openDuringRepeat ? 'removed' : 'default'}>{`${x.owner}, open ${x.openDays} days`}</Lozenge>
+              <Lozenge appearance={brandLook(x.openDuringRepeat ? 'removed' : 'default')}>{`${x.owner}, open ${x.openDays} days`}</Lozenge>
               {x.openDuringRepeat ? <Text size="small">came back while this was open</Text> : null}
             </Inline>
           ))}
@@ -94,7 +95,7 @@ const App = () => {
           {h.decisions.map((d) => (
             <Inline key={d.page.id} space="space.100" alignBlock="center" shouldWrap>
               <Link href={d.page.url} openNewTab>{d.page.title}</Link>
-              <Lozenge appearance={d.verdict === 'revisit' ? 'removed' : d.verdict === 'watch' ? 'moved' : 'success'}>{d.verdict === 'revisit' ? 'Revisit' : d.verdict === 'watch' ? 'Watch' : 'OK'}</Lozenge>
+              <Lozenge appearance={brandLook(d.verdict === 'revisit' ? 'removed' : d.verdict === 'watch' ? 'moved' : 'success')}>{d.verdict === 'revisit' ? 'Revisit' : d.verdict === 'watch' ? 'Watch' : 'OK'}</Lozenge>
               <Text size="small">{d.headline}</Text>
             </Inline>
           ))}

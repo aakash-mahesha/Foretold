@@ -10,6 +10,7 @@ import ForgeReconciler, {
 import { call } from './call';
 import { AskDejaVu } from './ask';
 import type { BadgeDetail } from '../services/badge';
+import { BrandTitle, brandLook } from './theme';
 
 type Promise_ = BadgeDetail['promises'][number];
 
@@ -42,7 +43,7 @@ const App = () => {
   return (
     <Stack space="space.200">
       <Inline space="space.100" alignBlock="center">
-        <Lozenge appearance={d.tone === 'warning' ? 'moved' : 'default'}>{d.label}</Lozenge>
+        <Lozenge appearance={brandLook(d.tone === 'warning' ? 'moved' : 'default')}>{d.label}</Lozenge>
       </Inline>
       {notice ? <SectionMessage appearance={notice.ok ? 'success' : 'error'}><Text>{notice.text}</Text></SectionMessage> : null}
 
@@ -51,7 +52,7 @@ const App = () => {
           <Text>{`Owner: ${d.promise.owner}${d.promise.due ? ` · due ${d.promise.due}` : ' · no due date'}${d.promise.status ? ` · ${d.promise.status}` : ''}`}</Text>
           {d.sources.length ? (
             <Stack space="space.050">
-              <Heading size="xsmall">{d.sources.length === 1 ? 'Promised after this incident' : 'Promised after these incidents'}</Heading>
+              <BrandTitle>{d.sources.length === 1 ? 'Promised after this incident' : 'Promised after these incidents'}</BrandTitle>
               {d.sources.map((s) => <Text key={s.key}><Link href={s.url} openNewTab>{`${s.key} ${s.title}`}</Link>{` · ${s.date}`}</Text>)}
             </Stack>
           ) : null}
@@ -60,7 +61,7 @@ const App = () => {
 
       {d.promises.length ? (
         <Stack space="space.100">
-          <Heading size="xsmall">{d.promises.length === 1 ? 'Open promise' : 'Open promises'}</Heading>
+          <BrandTitle>{d.promises.length === 1 ? 'Open promise' : 'Open promises'}</BrandTitle>
           {d.promises.map((p) => (
             <Stack key={p.key} space="space.050">
               <Link href={p.url} openNewTab>{`${p.key} ${p.title}`}</Link>
@@ -75,7 +76,7 @@ const App = () => {
 
       {d.repeats.length ? (
         <Stack space="space.100">
-          <Heading size="xsmall">{d.repeats.length === 1 ? 'Earlier occurrence' : `${d.repeats.length} earlier occurrences`}</Heading>
+          <BrandTitle>{d.repeats.length === 1 ? 'Earlier occurrence' : `${d.repeats.length} earlier occurrences`}</BrandTitle>
           {d.repeats.map((h) => (
             <Stack key={h.key} space="space.050">
               <Link href={h.url} openNewTab>{`${h.key} ${h.title}`}</Link>
