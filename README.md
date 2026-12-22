@@ -68,15 +68,18 @@ Matching is deterministic and explained: every result lists the reason (the same
 
 Foretold is one Forge app for Jira and Confluence (production version 2.0.0).
 
-1. **Install:** open the installation link on the Devpost page, pick your site and click **Install**. It installs into Jira and Confluence together.
-2. **Set it up:** in Jira, go to **⚙ Settings → Apps → Foretold**. In the settings, list your Jira project keys in `jiraProjects` (leave it empty for all projects) and your Confluence space keys in `confluenceSpaces`, then click **Save settings** and **Index everything**.
+1. **Install it twice, once per product:** as a site admin, open the installation link on the Devpost page, pick your site and **Jira**, and click **Install**. Then open the link again and do the same for **Confluence**.
+2. **Set it up in both products.** Jira and Confluence each keep their own settings and index, so do this in **Jira settings → Apps → Foretold** and again in **Confluence settings → Apps → Foretold**:
+   - List your Confluence space keys in `confluenceSpaces`; if it's empty, no pages are indexed.
+   - List your Jira project keys in `jiraProjects`, or leave it empty for all projects (the last two years).
+   - Click **Save settings**, then **Index everything**.
 3. **Use it:**
    - Open any incident, then the **Foretold** panel from the issue's **Apps** button.
    - Decision pages (ADRs, RFCs) in Confluence get banners.
    - In Rovo, pick the **Foretold** agent.
    - On an open fix ticket, **Hand off with the history** writes the history into the description and can assign it to Jira Coding Agent. Start the agent from the ticket's **Agent sessions**.
 
-**An empty site shows nothing.** Foretold works on history. To see the demo story, load the Fernway demo data into the site with the seed script (see [Demo data](#demo-data)), then click **Use demo settings** and **Index everything**.
+**An empty site shows nothing.** Foretold works on history. To see the demo story, load the Fernway demo data into the site with the seed script (see [Demo data](#demo-data)), then click **Use demo settings** and **Index everything**, in Jira and again in Confluence.
 
 **What the site needs:**
 
