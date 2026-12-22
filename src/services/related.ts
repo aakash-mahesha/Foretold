@@ -141,7 +141,7 @@ export async function escalate(actionKey: string, contextKey: string | undefined
   if (note) text.push({ type: 'text', text: ` ${clip(note, 500)}` });
   const body = { type: 'doc', version: 1, content: [
     { type: 'paragraph', content: text },
-    { type: 'paragraph', content: [{ type: 'text', text: 'Escalated with Déjà Vu after a person confirmed it.', marks: [{ type: 'em' }] }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Escalated with Foretold after a person confirmed it.', marks: [{ type: 'em' }] }] },
   ] };
   await jira.comment(actionKey, body, 'user');
   await audit(accountId, 'escalate-action-item', actionKey, { contextKey, days, owner: owner?.accountId, note });

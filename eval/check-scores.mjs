@@ -105,7 +105,7 @@ if (fs.existsSync(featureFile)) {
 } else { failed = true; lines.push('| feature scores | missing (run `npm run eval:features`) | | ❌ |'); }
 
 const report = [
-  '### Déjà Vu eval scores',
+  '### Foretold eval scores',
   '',
   '| Score | Value | Limit | |',
   '|---|---|---|---|',

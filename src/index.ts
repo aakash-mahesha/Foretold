@@ -1,6 +1,6 @@
 // Entry point: every function referenced from manifest.yml is exported here.
 //
-// Cost guardrails: background entry points (events, queue jobs, the weekly digest) are skipped while Déjà Vu is
+// Cost guardrails: background entry points (events, queue jobs, the weekly digest) are skipped while Foretold is
 // paused (src/store/pause.ts), and every run adds what it did to the admin page's usage counters when it ends.
 
 import { handler as resolverHandler } from './resolvers';

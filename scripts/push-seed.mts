@@ -95,7 +95,7 @@ function groundTruth(items: Item[], state?: State) {
   const clusters: Record<string, string[]> = {};
   for (const it of items) { const c = s(it.meta, 'cluster'); if (c) (clusters[c] ??= []).push(it.id); }
   return {
-    note: 'Seeded demo data. Ground truth for Déjà Vu matching: for each query item, which OLDER items should be surfaced (recall) and which look similar but must not match strongly (decoys). Promises: the incident each action item was promised for (scores the badge\'s open-promise count).',
+    note: 'Seeded demo data. Ground truth for Foretold matching: for each query item, which OLDER items should be surfaced (recall) and which look similar but must not match strongly (decoys). Promises: the incident each action item was promised for (scores the badge\'s open-promise count).',
     generatedFrom: 'seed/corpus/*.md',
     clusters: Object.fromEntries(Object.entries(clusters).map(([c, ids]) => [c, ids.map((id) => ({ id, ref: where(id) }))])),
     oneOffIncidents: items.filter((i) => i.meta.kind === 'incident' && !i.meta.cluster).map((i) => ({ id: i.id, ref: where(i.id) })),
@@ -264,7 +264,7 @@ async function ensureProjects(st: State) {
     const existing = await api('GET', `/rest/api/3/project/${p.key}`, undefined, [404]);
     if (!existing.id) {
       console.log(`creating project ${p.key}`);
-      await api('POST', '/rest/api/3/project', { key: p.key, name: p.name, projectTypeKey: p.type, projectTemplateKey: p.template, leadAccountId: me, assigneeType: 'UNASSIGNED', description: 'Fernway seeded demo data for Déjà Vu' });
+      await api('POST', '/rest/api/3/project', { key: p.key, name: p.name, projectTypeKey: p.type, projectTemplateKey: p.template, leadAccountId: me, assigneeType: 'UNASSIGNED', description: 'Fernway seeded demo data for Foretold' });
     }
     const comps = await api('GET', `/rest/api/3/project/${p.key}/components`);
     const want = [...Object.keys(world.services), 'order-worker', ...Object.keys(world.infrastructure)];
@@ -275,7 +275,7 @@ async function ensureProjects(st: State) {
   const space = await api('GET', `/wiki/rest/api/space/${world.projects.confluence.key}?expand=homepage`, undefined, [404]);
   if (!space.key) {
     console.log('creating Confluence space');
-    await api('POST', '/wiki/rest/api/space', { key: world.projects.confluence.key, name: world.projects.confluence.name, description: { plain: { value: 'Fernway engineering docs (seeded demo data for Déjà Vu)', representation: 'plain' } } });
+    await api('POST', '/wiki/rest/api/space', { key: world.projects.confluence.key, name: world.projects.confluence.name, description: { plain: { value: 'Fernway engineering docs (seeded demo data for Foretold)', representation: 'plain' } } });
   }
 }
 

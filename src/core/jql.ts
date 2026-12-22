@@ -1,5 +1,5 @@
 // JQL functions (item 4): `issue in repeatsOf("OPS-23")`, `issue in openPromises()` / `openPromises("OPS-23")`,
-// `issue in dejaVu("OPS-23")`. Jira calls the app with the clause and puts the JQL fragment it returns in its place,
+// `issue in foretold("OPS-23")`. Jira calls the app with the clause and puts the JQL fragment it returns in its place,
 // then applies the searcher's own permissions to the result (so returning every matching key leaks nothing).
 // Jira caches the fragment per function and arguments (a "precomputation", kept up to 7 days unused); the app
 // refreshes them when the history changes (src/services/jql.ts).
@@ -26,7 +26,7 @@ export function keyArg(c: Clause, fn: string, required: boolean): { key?: string
 /** The fragment for a set of keys, for "in" or "not in" (an empty set matches nothing, or everything for "not in"). */
 export function fragment(keys: string[], operator = 'in'): FunctionResult {
   const not = /^not in$/i.test(operator.trim());
-  if (!not && !/^in$/i.test(operator.trim())) return { error: `Use "in" or "not in" with Déjà Vu functions (got "${operator}").` };
+  if (!not && !/^in$/i.test(operator.trim())) return { error: `Use "in" or "not in" with Foretold functions (got "${operator}").` };
   const list = [...new Set(keys.filter((k) => ISSUE_KEY.test(k)))].sort().slice(0, MAX_KEYS);
   if (!list.length) return { jql: not ? 'issuekey IS NOT EMPTY' : 'issuekey IS EMPTY' };
   return { jql: `issuekey ${not ? 'not in' : 'in'} (${list.join(', ')})` };

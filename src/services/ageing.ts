@@ -64,7 +64,7 @@ async function alertOne(p: AgedPromise): Promise<string | undefined> {
       { type: 'mention', attrs: { id: owner.accountId, text: `@${owner.name}` } },
       { type: 'text', text: ageingText(p, visibleRepeats) },
     ] },
-    { type: 'paragraph', content: [{ type: 'text', text: 'Posted automatically by Déjà Vu (admin setting promiseAlerts). The Déjà Vu panel on this item shows the history.', marks: [{ type: 'em' }] }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Posted automatically by Foretold (admin setting promiseAlerts). The Foretold panel on this item shows the history.', marks: [{ type: 'em' }] }] },
   ] }, 'app');
   await audit('app', 'promise-ageing-alert', p.key, { to: owner.accountId, ageDays: p.ageDays, repeats: p.repeats.length, visibleRepeats }).catch((e) => console.warn('deja-vu: audit failed', e));
   return undefined;

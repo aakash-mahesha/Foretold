@@ -1,4 +1,4 @@
-// Confluence macro "Déjà Vu (Deja Vu): history of this problem" (item 18). Put it in a postmortem template: on every
+// Confluence macro "Foretold: history of this problem" (item 18). Put it in a postmortem template: on every
 // postmortem it shows, live, the earlier occurrences of the same problem, how each was fixed and how soon it came
 // back, the promises still open, and the decisions involved (with whether they need revisiting).
 
@@ -32,7 +32,7 @@ const App = () => {
       .catch((e) => setError(String(e)));
   }, [config?.issueKey]);
 
-  if (error) return <SectionMessage appearance="error" title="Déjà Vu could not load the history"><Text>{error}</Text></SectionMessage>;
+  if (error) return <SectionMessage appearance="error" title="Foretold could not load the history"><Text>{error}</Text></SectionMessage>;
   if (none) return <Note title="History of this problem"><Text>{none}</Text></Note>;
   if (!h) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Loading the history of this problem…</Text></Inline>;
 
@@ -100,7 +100,7 @@ const App = () => {
           ))}
         </Stack>
       ) : null}
-      <Text size="small" color="color.text.subtlest">{`Live from Déjà Vu: updates when ${h.issueKey} or the incidents it matches change.${h.hidden ? ` ${h.hidden} item(s) you cannot open are not shown.` : ''}`}</Text>
+      <Text size="small" color="color.text.subtlest">{`Live from Foretold: updates when ${h.issueKey} or the incidents it matches change.${h.hidden ? ` ${h.hidden} item(s) you cannot open are not shown.` : ''}`}</Text>
     </Stack>
   );
 };

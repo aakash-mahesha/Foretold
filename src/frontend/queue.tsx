@@ -40,7 +40,7 @@ const App = () => {
     load(project);
   };
 
-  if (error) return <SectionMessage appearance="error" title="Déjà Vu could not group this queue"><Text>{error}</Text></SectionMessage>;
+  if (error) return <SectionMessage appearance="error" title="Foretold could not group this queue"><Text>{error}</Text></SectionMessage>;
   if (!v) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Grouping open incidents by known cause…</Text></Inline>;
   const grouped = v.clusters.reduce((n, c) => n + c.open.length, 0);
 
@@ -92,7 +92,7 @@ const App = () => {
         </Stack>
       ) : null}
 
-      <Text size="small" color="color.text.subtlest">{`Grouped ${v.at.slice(0, 16).replace('T', ' ')} UTC from the repeat links Déjà Vu keeps (the same problems as the insights page); no AI.${v.hidden ? ` ${v.hidden} item${v.hidden > 1 ? 's' : ''} you cannot open ${v.hidden > 1 ? 'are' : 'is'} left out.` : ''}`}</Text>
+      <Text size="small" color="color.text.subtlest">{`Grouped ${v.at.slice(0, 16).replace('T', ' ')} UTC from the repeat links Foretold keeps (the same problems as the insights page); no AI.${v.hidden ? ` ${v.hidden} item${v.hidden > 1 ? 's' : ''} you cannot open ${v.hidden > 1 ? 'are' : 'is'} left out.` : ''}`}</Text>
 
       <ModalTransition>
         {confirm ? (
@@ -100,8 +100,8 @@ const App = () => {
             <ModalHeader><ModalTitle>{confirm.action === 'link' ? `Link to ${confirm.c.problemRecord?.key}?` : 'Create a Problem?'}</ModalTitle></ModalHeader>
             <ModalBody>
               <Text>{confirm.action === 'link'
-                ? `Déjà Vu will link ${confirm.c.unlinked.join(', ')} to ${confirm.c.problemRecord?.key} as you.`
-                : `Déjà Vu will create a Problem as you from ${confirm.c.open[0].key} (the same draft as the Problem card: the incidents, fixes, open promises and decisions) and link the group's incidents to it. It needs the configured number of occurrences.`}</Text>
+                ? `Foretold will link ${confirm.c.unlinked.join(', ')} to ${confirm.c.problemRecord?.key} as you.`
+                : `Foretold will create a Problem as you from ${confirm.c.open[0].key} (the same draft as the Problem card: the incidents, fixes, open promises and decisions) and link the group's incidents to it. It needs the configured number of occurrences.`}</Text>
             </ModalBody>
             <ModalFooter>
               <Button appearance="subtle" onClick={() => setConfirm(null)}>Cancel</Button>

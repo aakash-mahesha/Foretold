@@ -2,8 +2,8 @@
 //
 // Problem proposal: read from the incident's stored analysis (no match on a view). Creating the Problem is a
 // person's decision: the panel button or a confirmed Rovo action, done as that person, and audited.
-// Review pre-fill: when a post-incident review is created, Déjà Vu comments the history of the incident it reviews,
-// once (as the app, so the comment is clearly Déjà Vu's), if the admin has not turned it off.
+// Review pre-fill: when a post-incident review is created, Foretold comments the history of the incident it reviews,
+// once (as the app, so the comment is clearly Foretold's), if the admin has not turned it off.
 
 import { kvs } from '@forge/kvs';
 import { buildEvidence } from '../core/evidence';
@@ -105,7 +105,7 @@ export async function prefillReview(review: Doc): Promise<'done' | 'skipped'> {
   const promiseIds = [...new Set([...earlier, ...reviews].flatMap((d) => d.links.filter((l) => l.rel === 'action').map((l) => l.target)))];
   const closed = (await index.load(promiseIds)).filter((s) => s.doc.status === 'done').map((s) => ({ key: s.doc.key, title: s.doc.title }));
   const site = await jira.baseUrl();
-  const body = sectionsToAdf(reviewSections(pack, closed), site, `Déjà Vu: the history of ${incidentKey} for this review. Every line links its source.`);
+  const body = sectionsToAdf(reviewSections(pack, closed), site, `Foretold: the history of ${incidentKey} for this review. Every line links its source.`);
   await kvs.set(PREFILLED(review.key), { at: new Date().toISOString(), incident: incidentKey });
   await jira.comment(review.key, body, 'app');
   await audit('app', 'review-prefill', review.key, { incident: incidentKey, occurrence: pack.pattern?.occurrence ?? 1 });

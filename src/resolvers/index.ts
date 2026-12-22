@@ -425,10 +425,10 @@ async function isJiraAdminHere(context: any): Promise<boolean> {
   return String(context?.extension?.type ?? '') === 'jira:adminPage' && isAdminHere(context);
 }
 
-const ADMIN_ONLY = 'Only an administrator can do this, from the Déjà Vu admin page.';
-const JIRA_ADMIN_ONLY = 'Only a Jira administrator can do this, from the Déjà Vu admin page in Jira settings.';
+const ADMIN_ONLY = 'Only an administrator can do this, from the Foretold admin page.';
+const JIRA_ADMIN_ONLY = 'Only a Jira administrator can do this, from the Foretold admin page in Jira settings.';
 
-/** Cost guardrails: pause or resume Déjà Vu in this install (Jira and Confluence each have their own). Admins only; audited. */
+/** Cost guardrails: pause or resume Foretold in this install (Jira and Confluence each have their own). Admins only; audited. */
 resolver.define('setPaused', async ({ payload, context }) => {
   if (!(await isAdminHere(context))) return { error: ADMIN_ONLY };
   const paused = payload?.paused === true;

@@ -1,4 +1,4 @@
-// Dashboard gadget "Déjà Vu (Deja Vu): is it getting better?" (Phase 7): the repeat rate and the promise debt month by month,
+// Dashboard gadget "Foretold: is it getting better?" (Phase 7): the repeat rate and the promise debt month by month,
 // from the insights facts, counting only what the viewer can open. Edit mode picks the lines and how many months.
 
 import React, { useEffect, useState } from 'react';
@@ -50,7 +50,7 @@ const Trend = ({ config }: { config: Config }) => {
   useEffect(() => {
     call<{ data?: Data; error?: string }>('getGadgetTrend').then((x) => (x.error ? setError(x.error) : setD(x.data ?? null))).catch((e) => setError(String(e)));
   }, []);
-  if (error) return <SectionMessage appearance="error" title="Déjà Vu could not load the trend"><Text>{error}</Text></SectionMessage>;
+  if (error) return <SectionMessage appearance="error" title="Foretold could not load the trend"><Text>{error}</Text></SectionMessage>;
   if (!d) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Loading…</Text></Inline>;
 
   const show = config.show ?? 'both';

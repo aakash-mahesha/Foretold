@@ -1,4 +1,4 @@
-// References shown the same way on every Déjà Vu screen: one row per issue or page, never a run of keys in a sentence.
+// References shown the same way on every Foretold screen: one row per issue or page, never a run of keys in a sentence.
 //   OPS-11  Customer charged twice for one order   2026-02-26  [Done]   a repeat of OPS-11
 
 import React from 'react';

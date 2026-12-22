@@ -1,4 +1,4 @@
-// Which install a run belongs to. Déjà Vu is installed twice on a site, once in Jira and once in Confluence, and
+// Which install a run belongs to. Foretold is installed twice on a site, once in Jira and once in Confluence, and
 // Atlassian keeps each install's storage (KVS and SQL) apart: "data stored in Jira is not accessible from Confluence
 // or vice versa". So each install keeps its own index, settings, pause switch and budget, and each refreshes itself
 // (Jira issue events reach only the Jira install, page events only the Confluence install, hence the hourly
