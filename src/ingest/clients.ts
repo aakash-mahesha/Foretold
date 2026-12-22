@@ -168,6 +168,23 @@ export const jira = {
     if (!res.ok) throw new Error(`assign ${key} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
   },
 
+  /** Replace the issue's description (ADF), as the user by default: Jira refuses it when they cannot edit the issue. */
+  async setDescription(key: string, adf: unknown, who: Who = 'user'): Promise<void> {
+    const res = await client(who).requestJira(route`/rest/api/3/issue/${key}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ fields: { description: adf } }) });
+    if (!res.ok) throw new Error(`update the description of ${key} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  },
+
+  /**
+   * An app account (not a person) the current user can assign this issue to, by display name, e.g. "Jira Coding Agent".
+   * Read as the user, so it is only found when the agent is set up for this project and the user may see it.
+   */
+  async assignableApp(issueKey: string, name: string): Promise<{ accountId: string; name: string } | undefined> {
+    const res = await api.asUser().requestJira(route`/rest/api/3/user/assignable/search?issueKey=${issueKey}&query=${name}&maxResults=20`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return undefined;
+    const u = (await res.json()).find((x: any) => x.accountType === 'app' && x.active !== false && String(x.displayName).toLowerCase() === name.toLowerCase());
+    return u ? { accountId: u.accountId, name: u.displayName } : undefined;
+  },
+
   /** Account id of the project lead (as the app). */
   async projectLead(projectKey: string): Promise<{ accountId: string; name: string } | undefined> {
     const res = await api.asApp().requestJira(route`/rest/api/3/project/${projectKey}`, { headers: { Accept: 'application/json' } });
