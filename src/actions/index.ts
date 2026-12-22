@@ -16,6 +16,9 @@ import { checkChangeForUser, deployWindowForUser } from '../services/change';
 import { forViewer } from '../core/revisit';
 import { confluence, jira } from '../ingest/clients';
 import { fixTrails } from '../services/graph';
+
+/** Bitbucket links carry {uuid} parts that break a markdown link; encode the braces so Rovo renders a short link. */
+const safeUrl = (u?: string) => (u ? u.replace(/\{/g, '%7B').replace(/\}/g, '%7D') : undefined);
 import { currentCloudId } from '../store/product';
 import { notifyScrumMaster } from '../services/notify';
 
@@ -96,7 +99,7 @@ export async function getEvidenceAction(payload: ActionPayload, context?: Action
     pack.fixDidNotStick = await fixDidNotStick(res);
     // Teamwork Graph: where each open promise's fix really stands (stalled / dropped / shipped) and its owner's team.
     const trails = await fixTrails(pack.openPromises.map((p) => p.key), currentCloudId() ?? '').catch(() => []);
-    if (trails.length) (pack as any).fixStatus = trails.map((t) => ({ key: t.key, state: t.state, says: t.line, pullRequests: t.prs.map((p) => ({ title: p.title, status: p.status, url: p.url })), ownerTeam: t.team ? { name: t.team.name, members: t.team.members } : undefined }));
+    if (trails.length) (pack as any).fixStatus = trails.map((t) => ({ key: t.key, state: t.state, says: t.line, pullRequests: t.prs.map((p) => ({ title: p.title, status: p.status, url: safeUrl(p.url), prLink: p.url ? `[PR ${p.id ? `#${String(p.id).replace(/^#/, '')}` : ''}](${safeUrl(p.url)})`.replace('[PR ](', '[pull request](') : undefined })), ownerTeam: t.team ? { name: t.team.name, members: t.team.members } : undefined }));
     console.info(`deja-vu: get-evidence ${pack.subject.key}: ${pack.pattern ? `occurrence #${pack.pattern.occurrence}` : 'no repeat'}, ${pack.openPromises.length} open promises, ${pack.decisions.length} decisions, ${pack.fixDidNotStick.length} didn't-stick signals, ${pack.suggestedActions.length} suggested actions (${Date.now() - started} ms)`);
     return pack;
   } catch (e: any) {
