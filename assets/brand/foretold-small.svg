@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="24" height="24" role="img" aria-label="Foretold">
+  <rect width="120" height="120" rx="28" fill="#0D2119"/>
+  <path d="M26 86 L44 72 L60 88" fill="none" stroke="#7FA58C" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44 56 L70 32 L96 58" fill="none" stroke="#D6FF3D" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="96" cy="58" r="11" fill="#0D2119" stroke="#D6FF3D" stroke-width="7"/>
+</svg>

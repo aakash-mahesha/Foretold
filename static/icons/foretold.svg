@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Foretold">
+  <rect width="120" height="120" rx="28" fill="#0D2119"/>
+  <path d="M24 84 L38 72 L52 86" fill="none" stroke="#7FA58C" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24" cy="84" r="5" fill="#7FA58C"/><circle cx="38" cy="72" r="5" fill="#7FA58C"/><circle cx="52" cy="86" r="5" fill="#7FA58C"/>
+  <path d="M52 86 L54 54" fill="none" stroke="#7FA58C" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="1 6"/>
+  <path d="M54 54 L75 36 L96 57" fill="none" stroke="#D6FF3D" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="54" cy="54" r="7" fill="#D6FF3D"/><circle cx="75" cy="36" r="7" fill="#D6FF3D"/>
+  <circle cx="96" cy="57" r="8" fill="#0D2119" stroke="#D6FF3D" stroke-width="5"/>
+</svg>
