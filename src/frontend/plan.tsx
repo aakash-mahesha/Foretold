@@ -8,9 +8,9 @@ import ForgeReconciler, {
 import { call } from './call';
 import { RefList } from './refs';
 import type { PlanReport } from '../core/plan';
-import { BrandHeader, brandLook } from './theme';
+import { BrandHeader, brandLook, pebble } from './theme';
 
-const card = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'radius.medium', padding: 'space.150' });
+const card = pebble;
 // Short names for the chart axis.
 const LABEL = { incidents: 'Broke before', decision: 'Decision to revisit', rejected: 'Rejected idea', debt: 'Open promises' } as const;
 const LOOK = { high: 'removed', medium: 'moved', none: 'success' } as const;

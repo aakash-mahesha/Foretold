@@ -4,9 +4,8 @@
 import React from 'react';
 import { Box, Inline, Link, Lozenge, Stack, Text, xcss } from '@forge/react';
 import { isIssueKey, type Ref } from '../core/ref';
-import { brandLook } from './theme';
+import { brandLook, flowRow } from './theme';
 
-const row = xcss({ paddingBlock: 'space.050', paddingInline: 'space.100', borderRadius: 'radius.medium', backgroundColor: 'color.background.accent.green.subtlest' });
 const keyCell = xcss({ minWidth: '72px' });
 
 const short = (s: string, n = 70) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -24,7 +23,7 @@ export function statusLook(status?: string): 'success' | 'inprogress' | 'removed
 export function RefRow({ r }: { r: Ref }) {
   const issue = isIssueKey(r.key);
   return (
-    <Box xcss={row}>
+    <Box xcss={flowRow}>
       <Inline space="space.100" alignBlock="center" shouldWrap>
         <Box xcss={issue ? keyCell : undefined}>
           <Link href={r.url} openNewTab>{issue ? r.key : short(r.title, 80)}</Link>
