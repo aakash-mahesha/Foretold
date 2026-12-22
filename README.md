@@ -1,22 +1,90 @@
+<div align="center">
+
 # Foretold
 
-Foretold is an Atlassian Forge app for Jira, Jira Service Management, Confluence and Rovo. It stops teams from fighting the same problem twice.
+### It's happened before. Now you'll see it coming.
 
-When an incident, a ticket or a page is created or changed, Foretold relates it to the older items that matter and says why:
+An Atlassian Forge app for **Jira, Jira Service Management, Confluence and Rovo** that stops teams from fighting the same problem twice.
 
-- **Repeats:** earlier incidents with the same cause, and how each one was fixed ("6th occurrence, coming back faster: 30 days after the last one").
-- **Promises:** postmortem action items from those occurrences that are still open, with owner and age.
-- **Why the fix did not stick:** same-day workarounds, a fix followed by the same failure, a promise still open while the problem came back.
-- **Read first:** design decisions, RFCs, runbooks and postmortems on the same mechanism, even a year old.
-- **Who to ask:** the people who handled the earlier occurrences or own the open promises.
+![Forge](https://img.shields.io/badge/Atlassian-Forge-0052CC?logo=atlassian&logoColor=white)
+![Jira](https://img.shields.io/badge/Jira-JSM-0052CC?logo=jira&logoColor=white)
+![Confluence](https://img.shields.io/badge/Confluence-172B4D?logo=confluence&logoColor=white)
+![Rovo](https://img.shields.io/badge/Rovo-agent%20%2B%20MCP-6554C0)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Codegeist 2026](https://img.shields.io/badge/Codegeist-2026-D6FF3D?labelColor=0D2119)
+![License: MIT](https://img.shields.io/badge/License-MIT-green)
 
-It also keeps the team's written knowledge alive:
+<a href="https://youtu.be/Q354btien-g"><img src="assets/readme/video-cover.png" alt="Watch the Foretold demo video" width="820"></a>
 
-- **Living decisions:** a decision page (ADR, RFC, design, guide) whose stated risk came true gets a banner: "6 incidents since this was written match its stated risk; the revisit condition *more than 8 pods* is met (OPS-23: *HPA scales checkout-api from 6 to 12 pods*)".
-- **Rules written after outages:** "always `CREATE INDEX CONCURRENTLY`" in a guide becomes a check on every migration, backed by the incident where breaking it caused an outage.
-- **Problem management:** from the 3rd occurrence it proposes a JSM Problem with the incidents linked.
+**▶ [Watch the 5-minute demo](https://youtu.be/Q354btien-g)** · [Try it on your site](#try-it-on-your-own-site-judges-start-here) · [How it's built](#how-its-built)
 
-Matching is deterministic and explained: every result lists the reason (the same error line, shared technical terms, a link the team made, the decision it cites). AI is used only to *write* from that evidence (the triage brief, the fix-ticket draft, the Rovo answer), never to decide what matches.
+</div>
+
+---
+
+## The problem
+
+When something breaks, most teams start from zero, even when they have fixed the same thing before. The warning was written down. The fix was promised. Then the ticket was closed, the promise went stale, and the same outage came back.
+
+<p align="center"><img src="assets/readme/01-predicted.png" alt="A decision page named this outage 102 days before it happened. Then it happened six times." width="820"></p>
+<p align="center"><em>A decision page named this outage 102 days before it happened. Then it happened six times.</em></p>
+
+Foretold remembers. The moment an incident, ticket or page is created or changed, it relates it to the older items that matter, and says why.
+
+## What it does
+
+<table>
+<tr>
+<td width="50%"><img src="assets/readme/03-issue-panel.png" alt="Jira issue panel"><br><b>It has happened before.</b> The issue panel shows how often a problem came back, what was tried, who to ask, and which promised fixes are still open.</td>
+<td width="50%"><img src="assets/readme/04-fixes-that-failed.png" alt="Fixes that failed"><br><b>Why the fix did not stick.</b> Every earlier fix, whether it was a stop-gap, and how many days it held.</td>
+</tr>
+<tr>
+<td><img src="assets/readme/05-living-decisions.png" alt="Living decisions"><br><b>Living decisions.</b> A Confluence decision page says when its own revisit condition has been met, with the incidents as proof.</td>
+<td><img src="assets/readme/02-change-risk.png" alt="Change risk"><br><b>Before the next outage.</b> A change request asks for 12 pods; Foretold flags it, because the team's own decision set the limit at 8.</td>
+</tr>
+<tr>
+<td><img src="assets/readme/06-check-a-change.png" alt="Check a change"><br><b>Rules written after outages.</b> Paste a diff: Foretold finds the written rule it breaks and the outage that followed last time.</td>
+<td><img src="assets/readme/07-insights.png" alt="Insights"><br><b>For leaders.</b> How much of the incident load is repeats, and which promised fixes are overdue.</td>
+</tr>
+</table>
+
+And it acts, inside the tools the team already uses:
+
+- 🛑 **Jira holds the line.** A workflow validator refuses to resolve a repeat incident until a follow-up is linked.
+- 🤖 **Rovo agent.** Ask *"Has this happened before?"*; it can also chase an overdue fix, always showing a preview before it acts.
+- 🧑‍💻 **Hand-off to the Jira Coding Agent.** One click writes the full history (what failed, what not to repeat, the team's limits) into the fix ticket and assigns it.
+- 🔗 **Teamwork Graph.** Shows whether a promised fix has a merged pull request and which team owns it, then asks: did it work?
+- 🗂 **Before the work starts.** A sprint/backlog action flags planned items that touch what broke before.
+- 🧩 **Problem management.** From the 3rd occurrence it proposes a JSM Problem with the incidents linked.
+
+Matching is deterministic and explained: every result lists the reason (the same error line, shared technical terms, a link the team made, the decision it cites). AI is used only to *write* from that evidence, never to decide what matches.
+
+## How it's built
+
+<p align="center"><img src="assets/readme/09-architecture.png" alt="Architecture" width="820"></p>
+
+One Forge app, no outside servers. Events in, a Forge SQL index, rule-based matching, Forge LLM only for the write-up (capped, with a free template fallback). Results surface in Jira, JSM, Confluence, the Rovo agent, the Jira Coding Agent and MCP. Every view is filtered to what the viewing user can open.
+
+<table>
+<tr>
+<td width="50%"><img src="assets/readme/12-agent-tools.png" alt="Agent tools"><br>The same tools serve the Rovo agent, other agents through a skill, and IDEs through MCP. Anything that writes shows a preview first.</td>
+<td width="50%"><img src="assets/readme/13-teamwork-graph.png" alt="Teamwork Graph"><br>Teamwork Graph tells the team whether a promised fix has a pull request, and which team owns it.</td>
+</tr>
+</table>
+
+## Can you trust it?
+
+<p align="center"><img src="assets/readme/08-accuracy.png" alt="Accuracy" width="820"></p>
+
+On 49 labelled questions over the demo data, Foretold said "same problem" 26 times and was right every time; it missed 6, and mistook none of 29 look-alikes for repeats. Details in [Evaluation](#evaluation).
+
+## Team
+
+Built for **Atlassian Codegeist 2026** by **Amogha** and **Aakash Mahesha**.
+
+---
+
+# Reference
 
 ## What is in the app
 
