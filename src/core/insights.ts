@@ -137,7 +137,8 @@ export function aggregate(f: InsightFacts, now = new Date().toISOString()): Insi
   // Recurring problems: 2+ occurrences, most occurrences first.
   const groups = new Map<string, IncidentFact[]>();
   for (const i of f.incidents) groups.set(i.problem, [...(groups.get(i.problem) ?? []), i]);
-  const openP = f.promises.filter((p) => p.status !== 'done');
+  // Open as of `now`, the same rule as the monthly trend: a promise closed after `now` still counts as open then.
+  const openP = f.promises.filter((p) => p.status !== 'done' || (!!p.doneAt && p.doneAt >= now));
   const problems: ProblemSummary[] = [...groups.entries()].filter(([, xs]) => xs.length >= 2).map(([id, xs]) => {
     const s = [...xs].sort((a, b) => a.date.localeCompare(b.date));
     const latest = s[s.length - 1];
