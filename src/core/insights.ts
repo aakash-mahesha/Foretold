@@ -201,13 +201,13 @@ export function aggregate(f: InsightFacts, now = new Date().toISOString()): Insi
 }
 
 /** Only what the viewer can open (and nothing derived from what they cannot). */
-export function visibleFacts(f: InsightFacts, visible: Set<string>): InsightFacts {
+export function visibleFacts(f: InsightFacts, visible: Set<string>, visiblePages?: Set<string>): InsightFacts {
   // "Repeat" is recomputed from visible occurrences only, so a hidden earlier incident does not show through.
   const seen = f.incidents.filter((i) => visible.has(i.key));
   const incidents = seen.map((i) => ({ ...i, repeat: seen.some((o) => o.problem === i.problem && o.date < i.date) }));
   return {
     at: f.at, incidents,
     promises: f.promises.filter((p) => visible.has(p.key)),
-    decisions: f.decisions.map((d) => ({ ...d, incidents: d.incidents.filter((k) => visible.has(k)) })),
+    decisions: f.decisions.filter((d) => !visiblePages || visiblePages.has(d.pageId)).map((d) => ({ ...d, incidents: d.incidents.filter((k) => visible.has(k)) })),
   };
 }

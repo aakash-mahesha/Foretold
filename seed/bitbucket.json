@@ -1,0 +1,95 @@
+{
+  "_about": "Code history for the Bitbucket repo fernway-platform (scripts/seed-bitbucket.mts). One base commit on main, then one pull request per item, in order. Each PR names its Jira key in the branch and title, so Jira links it to the work item. 'outcome' is what the script does after opening it: merged, declined, open or draft. Only open promises show in the Déjà Vu panel; FERN-25 and FERN-27 are done items, kept so the repo has a believable history.",
+  "repo": "fernway-platform",
+  "base": {
+    "message": "Fernway platform monorepo: checkout-api, payments-api, order-pipeline and deploy config",
+    "author": "Jennifer Evans <jennifer.evans@fernway.example>",
+    "files": {
+      "README.md": "# fernway-platform\n\nServices and deploy config for the Fernway storefront.\n\n| Path | What |\n|---|---|\n| services/checkout-api | Cart, checkout confirm, Care Box renewals (Node, Knex, pg-main) |\n| services/payments-api | PayRail payments and webhooks |\n| services/order-pipeline | Kafka consumer for orders (formerly order-worker) |\n| deploy/ | Kubernetes and Helm values |\n| db/migrations | Postgres migrations for pg-main |\n\nOwners: checkout-api and payments-api: Ada Isadora. Platform, pg-main, redis-shared, kafka-main: Jennifer Evans. order-pipeline: Max Taylor.\n",
+      "services/checkout-api/src/db.ts": "import knex from 'knex';\n\n// One pool per pod. pg-main allows 200 connections in total, so pods x max must stay under that.\nexport const db = knex({\n  client: 'pg',\n  connection: process.env.PG_MAIN_URL,\n  pool: { min: 2, max: 20, acquireTimeoutMillis: 10_000 },\n});\n\nexport async function withTx<T>(fn: (tx: any) => Promise<T>): Promise<T> {\n  return db.transaction(fn);\n}\n",
+      "services/checkout-api/src/confirm.ts": "import { withTx } from './db';\nimport { payrail } from './payrail';\n\n// Confirm an order: reserve stock, charge, mark paid.\nexport async function confirmOrder(orderId: string) {\n  return withTx(async (tx) => {\n    await tx('orders').where({ id: orderId }).update({ status: 'pending' });\n    const charge = await payrail.capture(orderId); // HTTP call inside the transaction\n    await tx('orders').where({ id: orderId }).update({ status: 'paid', charge_id: charge.id });\n    return charge;\n  });\n}\n",
+      "services/checkout-api/src/payrail.ts": "export const payrail = {\n  async capture(orderId: string): Promise<{ id: string }> {\n    const res = await fetch(`${process.env.PAYMENTS_API_URL}/capture`, { method: 'POST', body: JSON.stringify({ orderId }) });\n    return res.json();\n  },\n};\n",
+      "services/payments-api/src/webhooks.ts": "import { db } from './db';\n\n// PayRail calls this for every payment and refund event. PayRail retries on timeouts, so the same event can arrive twice.\nexport async function handleWebhook(event: { event_id: string; type: string; data: any }) {\n  switch (event.type) {\n    case 'payment.succeeded': return markPaid(event.data);\n    case 'payment.failed': return markFailed(event.data);\n    case 'refund.succeeded': return markRefunded(event.data);\n  }\n}\n\nasync function markPaid(d: any) { await db('payments').insert({ order_id: d.order_id, amount: d.amount, status: 'captured' }); }\nasync function markFailed(d: any) { await db('payments').insert({ order_id: d.order_id, status: 'failed' }); }\nasync function markRefunded(d: any) { await db('refunds').insert({ order_id: d.order_id, amount: d.amount }); }\n",
+      "services/payments-api/src/db.ts": "import knex from 'knex';\nexport const db = knex({ client: 'pg', connection: process.env.PG_MAIN_URL, pool: { min: 1, max: 10 } });\n",
+      "services/order-pipeline/src/consumer.ts": "import { kafka } from './kafka';\nimport { shiplabel } from './shiplabel';\n\n// orders.created consumer. ShipLabel is called inside the poll loop: a slow ShipLabel response delays the next poll.\nexport async function run() {\n  const consumer = kafka.consumer({ groupId: 'order-pipeline', sessionTimeout: 30_000 });\n  await consumer.subscribe({ topic: 'orders.created' });\n  await consumer.run({\n    eachMessage: async ({ message }) => {\n      const order = JSON.parse(String(message.value));\n      await shiplabel.buy(order); // slow external call\n    },\n  });\n}\n",
+      "services/order-pipeline/src/kafka.ts": "import { Kafka } from 'kafkajs';\nexport const kafka = new Kafka({ clientId: 'order-pipeline', brokers: (process.env.KAFKA_BROKERS ?? '').split(',') });\n",
+      "services/order-pipeline/src/shiplabel.ts": "export const shiplabel = {\n  async buy(order: { id: string }) {\n    await fetch(`${process.env.SHIPLABEL_URL}/labels`, { method: 'POST', body: JSON.stringify({ orderId: order.id }) });\n  },\n};\n",
+      "deploy/checkout-api/hpa.yaml": "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: checkout-api\nspec:\n  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: checkout-api }\n  minReplicas: 3\n  maxReplicas: 20\n  metrics:\n    - type: Resource\n      resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } }\n",
+      "deploy/redis/redis-shared.values.yaml": "# One Redis for live carts (must never be evicted) and the catalog cache (fine to evict).\narchitecture: replication\nmaster:\n  resources: { limits: { memory: 6Gi } }\ncommonConfiguration: |\n  maxmemory 5gb\n  maxmemory-policy noeviction\n",
+      "db/migrations/2026_03_20_order_items_sku_text.sql": "-- order_items.sku from varchar(32) to text\nALTER TABLE order_items ALTER COLUMN sku TYPE text;\n"
+    }
+  },
+  "pullRequests": [
+    {
+      "key": "FERN-27",
+      "branch": "FERN-27-cap-checkout-hpa",
+      "title": "FERN-27 Cap checkout-api HPA at 8 replicas until PgBouncer is live",
+      "description": "From the 2026-05-12 checkout pool exhaustion postmortem. 20 pods x pool max 20 can open 400 connections; pg-main allows 200. Cap at 8 until FERN-24 (PgBouncer) is done.",
+      "author": "Jennifer Evans <jennifer.evans@fernway.example>",
+      "files": {
+        "deploy/checkout-api/hpa.yaml": "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: checkout-api\nspec:\n  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: checkout-api }\n  minReplicas: 3\n  # Capped by FERN-27: 8 pods x pool max 20 = 160 connections, under pg-main's 200. Remove only after FERN-24 (PgBouncer).\n  maxReplicas: 8\n  metrics:\n    - type: Resource\n      resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } }\n"
+      },
+      "outcome": "merged"
+    },
+    {
+      "key": "FERN-25",
+      "branch": "FERN-25-no-tx-across-payrail",
+      "title": "FERN-25 Never hold a DB transaction across the PayRail call in checkout confirm",
+      "description": "Commit the pending order, call payments-api, then open a new short transaction for the result. The old code held a pg-main connection for the whole PayRail round trip.",
+      "author": "Ada Isadora <ada.isadora@fernway.example>",
+      "files": {
+        "services/checkout-api/src/confirm.ts": "import { withTx } from './db';\nimport { payrail } from './payrail';\n\n// Confirm an order. No transaction is held across the PayRail call (FERN-25).\nexport async function confirmOrder(orderId: string) {\n  await withTx((tx) => tx('orders').where({ id: orderId }).update({ status: 'pending' }));\n  const charge = await payrail.capture(orderId);\n  await withTx((tx) => tx('orders').where({ id: orderId }).update({ status: 'paid', charge_id: charge.id }));\n  return charge;\n}\n"
+      },
+      "outcome": "merged"
+    },
+    {
+      "key": "FERN-21",
+      "branch": "FERN-21-dedupe-payrail-webhooks",
+      "title": "FERN-21 Deduplicate PayRail payment webhooks by event_id",
+      "description": "Insert the event_id into payrail_events first and process only if the insert succeeded, so a retried webhook cannot capture twice.\n\nCovers payment.succeeded and payment.failed. refund.succeeded is not covered yet.",
+      "author": "Ada Isadora <ada.isadora@fernway.example>",
+      "files": {
+        "db/migrations/2026_04_02_payrail_events.sql": "CREATE TABLE IF NOT EXISTS payrail_events (\n  event_id text PRIMARY KEY,\n  received_at timestamptz NOT NULL DEFAULT now()\n);\n",
+        "services/payments-api/src/webhooks.ts": "import { db } from './db';\n\n// PayRail calls this for every payment and refund event. PayRail retries on timeouts, so the same event can arrive twice.\nexport async function handleWebhook(event: { event_id: string; type: string; data: any }) {\n  switch (event.type) {\n    case 'payment.succeeded': return once(event, () => markPaid(event.data));\n    case 'payment.failed': return once(event, () => markFailed(event.data));\n    case 'refund.succeeded': return markRefunded(event.data); // TODO: dedupe refunds too\n  }\n}\n\n/** Process an event only the first time its event_id is seen (FERN-21). */\nasync function once(event: { event_id: string }, fn: () => Promise<void>) {\n  const inserted = await db('payrail_events').insert({ event_id: event.event_id }).onConflict('event_id').ignore().returning('event_id');\n  if (inserted.length) await fn();\n}\n\nasync function markPaid(d: any) { await db('payments').insert({ order_id: d.order_id, amount: d.amount, status: 'captured' }); }\nasync function markFailed(d: any) { await db('payments').insert({ order_id: d.order_id, status: 'failed' }); }\nasync function markRefunded(d: any) { await db('refunds').insert({ order_id: d.order_id, amount: d.amount }); }\n"
+      },
+      "outcome": "merged"
+    },
+    {
+      "key": "FERN-15",
+      "branch": "FERN-15-split-redis-carts",
+      "title": "FERN-15 Split carts and catalog cache into separate Redis clusters",
+      "description": "Adds redis-carts (noeviction) for cart: keys and switches redis-shared to allkeys-lru for the catalog cache only.",
+      "author": "Jennifer Evans <jennifer.evans@fernway.example>",
+      "files": {
+        "deploy/redis/redis-carts.values.yaml": "# Live carts only. Never evict.\narchitecture: replication\nmaster:\n  resources: { limits: { memory: 4Gi } }\ncommonConfiguration: |\n  maxmemory 3gb\n  maxmemory-policy noeviction\n",
+        "deploy/redis/redis-shared.values.yaml": "# Catalog cache only (carts moved to redis-carts). Safe to evict.\narchitecture: replication\nmaster:\n  resources: { limits: { memory: 6Gi } }\ncommonConfiguration: |\n  maxmemory 5gb\n  maxmemory-policy allkeys-lru\n"
+      },
+      "outcome": "declined",
+      "comment": "Declining for now: no budget for a second Redis cluster this quarter, and the cart migration needs a maintenance window. Revisit after Black Friday."
+    },
+    {
+      "key": "FERN-24",
+      "branch": "FERN-24-pgbouncer-transaction-mode",
+      "title": "FERN-24 Introduce PgBouncer in transaction mode in front of pg-main",
+      "description": "PgBouncer (transaction pooling) between all services and pg-main, so pod count no longer decides the number of Postgres connections. Option 2 in ADR-003.\n\nOpen question before merging: Knex prepared statements do not work with transaction pooling. Needs a check of every service first.",
+      "author": "Ada Isadora <ada.isadora@fernway.example>",
+      "files": {
+        "deploy/pgbouncer/pgbouncer.ini": "[databases]\nfernway = host=pg-main.db port=5432 dbname=fernway\n\n[pgbouncer]\npool_mode = transaction\nmax_client_conn = 2000\ndefault_pool_size = 150\nserver_reset_query =\n",
+        "services/checkout-api/src/db.ts": "import knex from 'knex';\n\n// Connects through PgBouncer (transaction mode), not to pg-main directly (FERN-24).\nexport const db = knex({\n  client: 'pg',\n  connection: process.env.PGBOUNCER_URL,\n  pool: { min: 2, max: 20, acquireTimeoutMillis: 10_000 },\n});\n\nexport async function withTx<T>(fn: (tx: any) => Promise<T>): Promise<T> {\n  return db.transaction(fn);\n}\n"
+      },
+      "outcome": "open"
+    },
+    {
+      "key": "FERN-17",
+      "branch": "FERN-17-async-shiplabel",
+      "title": "FERN-17 Move ShipLabel calls out of the order-pipeline poll loop",
+      "description": "Publish label.requested and handle it in a separate consumer with retries and backoff.\n\nWork in progress: topic and producer done, the label consumer is half-built.",
+      "author": "Max Taylor <max.taylor@fernway.example>",
+      "files": {
+        "services/order-pipeline/src/consumer.ts": "import { kafka } from './kafka';\n\n// orders.created consumer: no external calls in the poll loop (FERN-17). Labels are bought by label-consumer.ts.\nexport async function run() {\n  const consumer = kafka.consumer({ groupId: 'order-pipeline', sessionTimeout: 30_000 });\n  const producer = kafka.producer();\n  await Promise.all([consumer.connect(), producer.connect()]);\n  await consumer.subscribe({ topic: 'orders.created' });\n  await consumer.run({\n    eachMessage: async ({ message }) => {\n      const order = JSON.parse(String(message.value));\n      await producer.send({ topic: 'label.requested', messages: [{ key: order.id, value: JSON.stringify({ orderId: order.id }) }] });\n    },\n  });\n}\n",
+        "services/order-pipeline/src/label-consumer.ts": "import { kafka } from './kafka';\nimport { shiplabel } from './shiplabel';\n\n// TODO(FERN-17): retries with backoff, dead-letter topic.\nexport async function runLabels() {\n  const consumer = kafka.consumer({ groupId: 'order-pipeline-labels' });\n  await consumer.subscribe({ topic: 'label.requested' });\n  await consumer.run({ eachMessage: async ({ message }) => shiplabel.buy({ id: JSON.parse(String(message.value)).orderId }) });\n}\n"
+      },
+      "outcome": "draft"
+    }
+  ]
+}

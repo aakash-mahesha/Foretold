@@ -14,7 +14,9 @@ import { createProblem, proposalForViewer } from '../services/problems';
 import { planForViewer } from '../services/plan';
 import { checkChangeForUser, deployWindowForUser } from '../services/change';
 import { forViewer } from '../core/revisit';
-import { jira } from '../ingest/clients';
+import { confluence, jira } from '../ingest/clients';
+import { fixTrails } from '../services/graph';
+import { currentCloudId } from '../store/product';
 import { notifyScrumMaster } from '../services/notify';
 
 interface ActionPayload {
@@ -92,6 +94,9 @@ export async function getEvidenceAction(payload: ActionPayload, context?: Action
     const res = await related(issueKey ? { issueKey } : pageId ? { pageId } : { text }, 'user');
     const pack = buildEvidence(res);
     pack.fixDidNotStick = await fixDidNotStick(res);
+    // Teamwork Graph: where each open promise's fix really stands (stalled / dropped / shipped) and its owner's team.
+    const trails = await fixTrails(pack.openPromises.map((p) => p.key), currentCloudId() ?? '').catch(() => []);
+    if (trails.length) (pack as any).fixStatus = trails.map((t) => ({ key: t.key, state: t.state, says: t.line, pullRequests: t.prs.map((p) => ({ title: p.title, status: p.status, url: p.url })), ownerTeam: t.team ? { name: t.team.name, members: t.team.members } : undefined }));
     console.info(`deja-vu: get-evidence ${pack.subject.key}: ${pack.pattern ? `occurrence #${pack.pattern.occurrence}` : 'no repeat'}, ${pack.openPromises.length} open promises, ${pack.decisions.length} decisions, ${pack.fixDidNotStick.length} didn't-stick signals, ${pack.suggestedActions.length} suggested actions (${Date.now() - started} ms)`);
     return pack;
   } catch (e: any) {
@@ -189,7 +194,9 @@ export async function getDecisionsAction(payload: ActionPayload) {
       const h = await decisionForViewer(String(pageId));
       return h ?? { note: 'This page is not a decision page (ADR, RFC, design or guide), so Déjà Vu does not track it as a decision.' };
     }
-    const all = await listDecisions();
+    const stored = await listDecisions();
+    const readable = await confluence.visiblePages(stored.map((d) => d.page.id));
+    const all = stored.filter((d) => readable.has(d.page.id));
     const visible = await jira.visibleKeys([...new Set(all.flatMap((d) => [...d.incidents.map((i) => i.key), ...d.openPromises.map((p) => p.key)]))]);
     const list = all.map((d) => forViewer(d, visible)).filter((d) => d.verdict !== 'quiet')
       .sort((a, b) => (a.verdict === b.verdict ? b.incidents.length - a.incidents.length : a.verdict === 'revisit' ? -1 : 1))
