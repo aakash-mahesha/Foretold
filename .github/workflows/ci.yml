@@ -112,6 +112,8 @@ jobs:
       FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
       ATL_SITE: ${{ secrets.ATL_SITE }}
       APPROVE_MAJOR: ${{ github.event_name == 'workflow_dispatch' && inputs.approve_major }}
+      # Forge's packager ran out of Node's default ~4 GB heap ("JavaScript heap out of memory" while packaging, CI #85).
+      NODE_OPTIONS: --max-old-space-size=6144
     steps:
       - name: Stop if Forge secrets are missing
         if: env.FORGE_API_TOKEN == ''
