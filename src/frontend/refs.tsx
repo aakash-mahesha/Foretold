@@ -4,6 +4,7 @@
 import React from 'react';
 import { Box, Inline, Link, Lozenge, Stack, Text, xcss } from '@forge/react';
 import { isIssueKey, type Ref } from '../core/ref';
+import { brandLook } from './theme';
 
 const row = xcss({ paddingBlock: 'space.050', paddingInline: 'space.100', borderRadius: 'radius.medium', backgroundColor: 'color.background.neutral.subtle.hovered' });
 const keyCell = xcss({ minWidth: '72px' });
@@ -30,7 +31,7 @@ export function RefRow({ r }: { r: Ref }) {
         </Box>
         {issue ? <Text size="small">{short(r.title)}</Text> : null}
         {r.date ? <Text size="small" color="color.text.subtlest">{r.date}</Text> : null}
-        {r.status ? <Lozenge appearance={statusLook(r.status)}>{r.status}</Lozenge> : null}
+        {r.status ? <Lozenge appearance={brandLook(statusLook(r.status))}>{r.status}</Lozenge> : null}
         {r.note ? <Text size="small" color="color.text.subtlest">{r.note}</Text> : null}
       </Inline>
     </Box>

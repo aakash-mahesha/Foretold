@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Heading, SectionMessage, Stack, Strong, Text } from '@forge/react';
 import { call } from './call';
+import { Note } from './theme';
 
 interface Known { title: string; workaround?: string; reports: number; since: string }
 
@@ -18,18 +19,18 @@ const App = () => {
   useEffect(() => { call<{ items?: Known[] }>('getKnownIssues').then((r) => setItems(r.items ?? [])).catch(() => setItems([])); }, []);
   if (!items || !items.length) return null;
   return (
-    <SectionMessage appearance="information" title="Known issues right now">
+    <Note title="Known issues right now">
       <Stack space="space.150">
         <Text>Our team is already working on these. If yours is one of them, you do not need to raise a new request: we will fix it and post an update.</Text>
         {items.slice(0, 5).map((k) => (
           <Stack key={k.title} space="space.050">
-            <Heading size="xsmall">{k.title}</Heading>
+            <Text weight="bold">{k.title}</Text>
             <Text size="small">{`Reported ${k.reports} time${k.reports === 1 ? '' : 's'} ${ago(k.since)}.`}</Text>
             {k.workaround ? <Text size="small"><Strong>Workaround:</Strong> {k.workaround}</Text> : null}
           </Stack>
         ))}
       </Stack>
-    </SectionMessage>
+    </Note>
   );
 };
 

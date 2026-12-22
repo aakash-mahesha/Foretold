@@ -10,15 +10,15 @@ import { call } from './call';
 import { KeyLinks, siteOf } from './refs';
 import type { Insights, ProblemSummary } from '../core/insights';
 import type { Rule } from '../core/change';
+import { BrandHeader, brandLook, BrandTitle, tileXcss } from './theme';
 
 type Data = Insights & { triage?: { settled: number; hoursSaved: number; waiting: number }; known: number; rules: Rule[] };
 
-const tile = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'radius.medium', padding: 'space.200', minWidth: '180px' });
 const TREND = { faster: { text: 'Coming back faster', look: 'removed' }, slower: { text: 'Slowing down', look: 'success' }, steady: { text: 'Steady', look: 'moved' }, once: { text: 'Once', look: 'default' } } as const;
 
 function Kpi({ value, label, note }: { value: string | number; label: string; note?: string }) {
   return (
-    <Box xcss={tile}>
+    <Box xcss={tileXcss}>
       <Stack space="space.050">
         <Heading size="large">{String(value)}</Heading>
         <Text><Strong>{label}</Strong></Text>
@@ -45,7 +45,7 @@ function Problems({ items, cols }: { items: ProblemSummary[]; cols: ('impact' | 
           { key: 'p', content: <Stack space="space.025"><Link href={p.url} openNewTab>{p.title}</Link><Text size="small">{p.services.join(', ')}</Text></Stack> },
           { key: 'n', content: <Text>{String(p.count)}</Text> },
           { key: 'w', content: <Text size="small">{`${p.first} / ${p.last}`}</Text> },
-          ...(cols.includes('trend') ? [{ key: 't', content: <Lozenge appearance={TREND[p.trend].look}>{TREND[p.trend].text}</Lozenge> }] : []),
+          ...(cols.includes('trend') ? [{ key: 't', content: <Lozenge appearance={brandLook(TREND[p.trend].look)}>{TREND[p.trend].text}</Lozenge> }] : []),
           ...(cols.includes('impact') ? [{ key: 'i', content: <Text>{String(p.impactHours)}</Text> }] : []),
           ...(cols.includes('promises') ? [{ key: 'o', content: <KeyLinks keys={p.openPromises} site={siteOf(p.url)} /> }] : []),
           ...(cols.includes('error') ? [{ key: 'e', content: <Text size="small">{p.errorLine ?? '—'}</Text> }] : []),
@@ -76,9 +76,7 @@ export const InsightsView = () => {
   const lastYear = d.lastYear;
   return (
     <Stack space="space.300">
-      <Stack space="space.100">
-        <Text>What your history says, for each role. Every number is counted from issues and pages you can open; each list links its source.</Text>
-      </Stack>
+      <BrandHeader title="Insights" subtitle="What your history says, for each role. Every number is counted from issues and pages you can open; each list links its source." />
       <Tabs id="insights">
         <TabList>
           <Tab>Leadership</Tab>
@@ -118,7 +116,7 @@ export const InsightsView = () => {
               <Kpi value={d.byService90.reduce((a, s) => a + s.incidents, 0)} label="incidents in the last 90 days" />
             </Inline>
             {d.byService90.length ? <HorizontalBarChart data={d.byService90} xAccessor="incidents" yAccessor="service" title="Incidents per service, last 90 days" height={260} hideMenu /> : null}
-            <Heading size="small">What to tell a customer about each repeat</Heading>
+            <BrandTitle>What to tell a customer about each repeat</BrandTitle>
             {d.problems.slice(0, 6).map((p) => (
               <Text key={p.id}>{`• ${p.title}: seen ${p.count} times (last on ${p.last}). ${p.openPromises.length ? `A permanent fix is promised and not finished yet (${p.openPromises.join(', ')}).` : 'No open fix is promised; ask the owning team before promising one.'}`}</Text>
             ))}
@@ -136,10 +134,10 @@ export const InsightsView = () => {
               </Box>
             </Inline>
             <Text>{`${k.promisesRepeatedWhileOpen} open promise(s) saw their problem come back while they were open. ${d.triage ? `${d.triage.waiting} triage case(s) are waiting for an expert.` : ''}`}</Text>
-            <Heading size="small">Decisions to revisit</Heading>
+            <BrandTitle>Decisions to revisit</BrandTitle>
             {d.decisions.length ? d.decisions.map((x) => (
               <Inline key={x.pageId} space="space.100" alignBlock="center" shouldWrap>
-                <Lozenge appearance={x.verdict === 'revisit' ? 'removed' : 'moved'}>{x.verdict === 'revisit' ? 'Revisit' : 'Watch'}</Lozenge>
+                <Lozenge appearance={brandLook(x.verdict === 'revisit' ? 'removed' : 'moved')}>{x.verdict === 'revisit' ? 'Revisit' : 'Watch'}</Lozenge>
                 <Link href={x.url} openNewTab>{x.title}</Link>
                 <Text size="small">{x.headline}</Text>
               </Inline>
@@ -151,10 +149,10 @@ export const InsightsView = () => {
           <Stack space="space.300">
             <Text>The error lines that keep coming back, and the rules your team wrote after outages. Check a migration or diff against them before merging: ask the Déjà Vu agent in Rovo, or call the MCP tool check-change from your IDE.</Text>
             <Problems items={d.problems} cols={['error', 'trend']} />
-            <Heading size="small">{`Rules from your guides and ADRs (${d.rules.length})`}</Heading>
+            <BrandTitle>{`Rules from your guides and ADRs (${d.rules.length})`}</BrandTitle>
             {d.rules.length ? d.rules.map((r) => (
               <Inline key={r.page.id + r.code} space="space.100" alignBlock="center" shouldWrap>
-                <Lozenge appearance={r.kind === 'never' ? 'removed' : 'inprogress'}>{r.kind}</Lozenge>
+                <Lozenge appearance={brandLook(r.kind === 'never' ? 'removed' : 'inprogress')}>{r.kind}</Lozenge>
                 <Text><Strong>{r.code}</Strong></Text>
                 <Link href={r.page.url} openNewTab>{r.page.title}</Link>
               </Inline>
@@ -172,7 +170,7 @@ export const InsightsView = () => {
                 {i.repeat ? <Lozenge appearance="removed">has happened again since</Lozenge> : null}
               </Inline>
             )) : <Text>Nothing happened in these weeks last year.</Text>}
-            <Heading size="small">Problems that come back about once a year</Heading>
+            <BrandTitle>Problems that come back about once a year</BrandTitle>
             {lastYear.yearly.length ? lastYear.yearly.map((y) => (
               <Text key={y.problem}>{`• ${y.title}: ${y.dates.join(', ')}. If nothing changes, expect it again around ${y.expect}.`}</Text>
             )) : <Text>No yearly pattern found.</Text>}
