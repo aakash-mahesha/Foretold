@@ -188,6 +188,7 @@ const DecisionBanner = ({ h }: { h: Health }) => {
           </Stack>
         ) : null}
         {h.nextStep ? <Text size="small"><Strong>What this page said to do then:</Strong> {h.nextStep}</Text> : null}
+        <Text size="small" color="color.text.subtlest">{`${h.revisitedAt ? `Counting incidents since this decision was last revisited on ${h.revisitedAt}. ` : ''}Revisited this decision? Add a line "Revisited: ${new Date().toISOString().slice(0, 10)}" to the page (or set its status to Superseded): this banner clears, and comes back only if a matching incident happens after that date.`}</Text>
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Button appearance="subtle" onClick={() => setOpen(true)}>Show details</Button>
           <AskDejaVu prompt={`Should we revisit the decision "${h.page.title}"? Which incidents since it was written match its stated risk, which revisit conditions are met, and what should we do now?`} hint="Rovo explains what changed since this decision and what to do." />
