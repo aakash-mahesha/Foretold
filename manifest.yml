@@ -6,7 +6,7 @@ modules:
         function: resolver
       render: native
       title: Déjà Vu
-      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      icon: resource:icons;foretold-small.svg
 
   jira:issueGlance:
     - key: deja-vu-glance
@@ -31,13 +31,14 @@ modules:
         function: resolver
       render: native
       title: Déjà Vu
+      icon: resource:icons;foretold-small.svg
 
   # Phase 7: is the same trouble coming back, and is the promise debt shrinking? (repeat rate and open promises by month)
   jira:dashboardGadget:
     - key: deja-vu-trend
       title: "Déjà Vu (Deja Vu): is it getting better?"
       description: Repeat incidents and open postmortem promises, month by month.
-      thumbnail: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      thumbnail: resource:icons;foretold.svg
       resource: gadget
       render: native
       resolver:
@@ -62,6 +63,7 @@ modules:
         function: resolver
       render: native
       title: "Déjà Vu (Deja Vu): history of this problem"
+      icon: resource:icons;foretold.svg
       description: Earlier occurrences, how each was fixed and how soon it came back, open promises and the decisions involved. Live.
       config: true
 
@@ -141,6 +143,7 @@ modules:
   jiraServiceManagement:queuePage:
     - key: deja-vu-queue
       title: Déjà Vu known causes
+      icon: resource:icons;foretold-small.svg
       resource: queue
       resolver:
         function: resolver
@@ -163,6 +166,7 @@ modules:
         function: resolver
       render: native
       title: Déjà Vu
+      icon: resource:icons;foretold-small.svg
 
   # The same admin page in Confluence (Confluence settings -> Apps). Atlassian keeps the Jira and Confluence installs'
   # storage apart, so the Confluence banners have their own index, settings, pause switch and budget, managed here.
@@ -177,6 +181,7 @@ modules:
   rovo:agent:
     - key: deja-vu-agent
       name: Déjà Vu
+      icon: resource:icons;foretold.svg
       description: Explains a problem's history - how often it came back, why earlier fixes did not stick, which decision is involved - and what to do now.
       prompt: resource:agent-prompt;prompt.md
       conversationStarters:
@@ -619,6 +624,9 @@ resources:
     path: src/frontend/queue.tsx
   - key: agent-prompt
     path: src/agent
+  # The Foretold app icon (constellation): foretold.svg for large spots, foretold-small.svg simplified for 16-24 px.
+  - key: icons
+    path: static/icons
 
 permissions:
   scopes:
