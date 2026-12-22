@@ -32,6 +32,7 @@ import { createGroupProblem, linkGroupToProblem, queueViewForViewer } from '../s
 import { approvalForViewer, approve, dismiss } from '../services/approval';
 import { notifyScrumMaster } from '../services/notify';
 import { fixTrails } from '../services/graph';
+import { applyHandoff, prepareHandoff } from '../services/handoff';
 
 const resolver = new Resolver();
 const index = new SqlIndex();
@@ -308,6 +309,22 @@ resolver.define('escalate', async ({ payload, context }) => {
   const actionKey = typeof payload?.actionKey === 'string' ? payload.actionKey : '';
   if (!actionKey) return { error: 'No action item given.' };
   try { return { ok: true, ...(await escalate(actionKey, issueKeyOf(context), undefined, accountOf(context))) }; }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+/** Panel on a fix ticket: the history block Foretold would write, and whether the viewer may write it / hand it off. */
+resolver.define('getHandoff', async ({ context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { const v = await prepareHandoff(key); delete v.input; return { view: v }; }
+  catch (e: any) { return { error: String(e?.message ?? e) }; }
+});
+
+/** Panel button (after the preview and a confirm dialog): write the history, and assign to the Jira Coding Agent if asked. */
+resolver.define('applyHandoff', async ({ payload, context }) => {
+  const key = issueKeyOf(context);
+  if (!key) return { error: 'No issue in context.' };
+  try { return { ok: true, ...(await applyHandoff(key, payload?.assign === true, accountOf(context))) }; }
   catch (e: any) { return { error: String(e?.message ?? e) }; }
 });
 

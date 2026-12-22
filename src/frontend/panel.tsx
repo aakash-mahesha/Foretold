@@ -276,6 +276,69 @@ function Triage() {
  * Change-risk memory (item 10), for the approvers of a JSM change request: what the team's own history says about
  * this change, each reason with its source. Shown on Change requests only. Read only: never sets the Change risk field.
  */
+/**
+ * Hand-off (item 7), on an open fix ticket such as FERN-24: preview the history Foretold would write into the
+ * description, then (after a confirm dialog) write it, and optionally assign the ticket to the Jira Coding Agent,
+ * which reads the description. Both writes run as the viewer; the buttons are off when they may not edit or assign.
+ */
+interface HandoffView {
+  key: string; title: string; applies: boolean; sections: { heading: string; lines: string[] }[];
+  canEdit: boolean; canAssign: boolean; agent?: { accountId: string; name: string }; assignee?: string; notes: string[];
+}
+function HandoffCard() {
+  const [v, setV] = useState<HandoffView | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [confirm, setConfirm] = useState<null | 'write' | 'assign'>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  useEffect(() => { call<{ view?: HandoffView }>('getHandoff').then((r) => setV(r.view ?? null)).catch(() => setV(null)); }, []);
+  if (!v || !v.applies) return null;
+  const agent = v.agent?.name ?? 'Jira Coding Agent';
+  const run = async () => {
+    const assign = confirm === 'assign';
+    setBusy(true); setConfirm(null);
+    const r = await call<{ ok?: boolean; assigned?: boolean; agent?: string; error?: string }>('applyHandoff', { assign });
+    setBusy(false);
+    setDone(r.error ? { kind: 'error', text: r.error } : { kind: 'success', text: `The history is in ${v.key}'s description${r.assigned ? `, and ${v.key} is assigned to ${r.agent}` : ''}. Reload the issue to see it.` });
+  };
+  return (
+    <Section title="Hand off with the history">
+      <Text>{`Whoever picks up ${v.key} (a person or ${agent}) reads its description. Foretold can write what failed before, the stop-gaps not to repeat, and the limits your decisions set, into it.`}</Text>
+      {v.notes.map((n) => <Note key={n} tone="warning"><Text size="small">{n}</Text></Note>)}
+      {done ? (done.kind === 'error' ? <SectionMessage appearance="error"><Text>{done.text}</Text></SectionMessage> : <Note title="Done"><Text>{done.text}</Text></Note>) : null}
+      <Inline space="space.100" shouldWrap>
+        <Button appearance="subtle" onClick={() => setPreview(!preview)}>{preview ? 'Hide the history' : `Preview the history (${v.sections.reduce((n, x) => n + x.lines.length, 0)} lines)`}</Button>
+        <Button isDisabled={busy || !v.canEdit || !v.sections.length} onClick={() => setConfirm('write')}>Write the history</Button>
+        {v.agent ? <Button isDisabled={busy || !v.canEdit || !v.canAssign || !v.sections.length} onClick={() => setConfirm('assign')}>{`Write it and assign to ${agent}`}</Button> : null}
+      </Inline>
+      {preview ? (
+        <Stack space="space.150">
+          {v.sections.length ? v.sections.map((sec) => (
+            <Stack key={sec.heading} space="space.050">
+              <Text weight="bold">{sec.heading}</Text>
+              {sec.lines.map((l, i) => <Box key={i} xcss={rowBox}><Text size="small">{l}</Text></Box>)}
+            </Stack>
+          )) : <Text size="small" color="color.text.subtlest">Nothing to write: no history is visible to you for this ticket.</Text>}
+        </Stack>
+      ) : null}
+      <ModalTransition>
+        {confirm ? (
+          <Modal onClose={() => setConfirm(null)}>
+            <ModalHeader><ModalTitle>{confirm === 'assign' ? `Hand ${v.key} to ${agent}?` : `Write the history into ${v.key}?`}</ModalTitle></ModalHeader>
+            <ModalBody>
+              <Text>{`Foretold will add a section "History for whoever fixes this" at the end of ${v.key}'s description, as you (an earlier Foretold section is replaced; the rest of the description stays).${confirm === 'assign' ? ` Then it assigns ${v.key} to ${agent}${v.assignee ? `, instead of ${v.assignee}` : ''}, which starts working from the description.` : ''}`}</Text>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setConfirm(null)}>Cancel</Button>
+              <Button isDisabled={busy} onClick={run}>{confirm === 'assign' ? 'Write and assign' : 'Write the history'}</Button>
+            </ModalFooter>
+          </Modal>
+        ) : null}
+      </ModalTransition>
+    </Section>
+  );
+}
+
 function ChangeRiskCard() {
   const [risk, setRisk] = useState<(ChangeRisk & { hidden: number }) | null>(null);
   const [busy, setBusy] = useState(false);
@@ -531,6 +594,7 @@ const App = () => {
       {notice ? <SectionMessage appearance={notice.kind === 'success' ? 'success' : 'error'}><Text>{notice.text}</Text></SectionMessage> : null}
 
       <ChangeRiskCard />
+      <HandoffCard />
 
       {rec.count ? (
         <BrandHeader

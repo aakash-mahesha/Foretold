@@ -59,6 +59,7 @@ const FEATURE_MIN = {
   automationRepeatRecall: 0.85, // Automation action: a repeat incident comes back with isRepeat and an earlier key (16/18 when built)
   automationOutputsOk: 1, // the manifest declares exactly the outputs the action returns (max 10)
   gadgetTrendOk: 1, // dashboard gadget: the current month equals the headline numbers, overdue <= open, rates in 0..100
+  handoffChecksOk: 1, // item 7: the hand-off block's sections, replace-not-duplicate, team text kept, left out of the index
   changeRiskCiteRecall: 1, // each must-cite group (rule + incident, decision + open promise + incident, harm story, …) is cited
 };
 const FEATURE_MAX = {
