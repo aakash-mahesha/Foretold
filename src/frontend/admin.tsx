@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Button, Heading, Inline, Link, SectionMessage, Spinner, Stack, Text, TextArea } from '@forge/react';
 import { call } from './call';
+import { BrandHeader, BrandTitle, Note } from './theme';
 
 interface AdminData {
   /** Which install this page belongs to: Jira and Confluence keep separate copies of everything below. */
@@ -90,17 +91,17 @@ const App = () => {
 
   return (
     <Stack space="space.300">
-      <Heading size="medium">Déjà Vu</Heading>
+      <BrandHeader title="Déjà Vu admin" subtitle="What is indexed, what it costs, and every action the app took." />
       {msg ? <SectionMessage appearance={msg.ok ? 'success' : 'error'}><Text>{msg.text}</Text></SectionMessage> : null}
-      <SectionMessage appearance="information" title={inConfluence ? 'This page covers Déjà Vu in Confluence' : 'This page covers Déjà Vu in Jira'}>
+      <Note title={inConfluence ? 'This page covers Déjà Vu in Confluence' : 'This page covers Déjà Vu in Jira'}>
         <Text>{inConfluence
           ? 'Atlassian keeps each app install\'s data apart, so Confluence has its own copy of the index, settings, pause switch and budget. Everything here applies to the Confluence banners (decisions, runbooks, re-proposals, meeting notes). The Jira copy is managed on the Jira admin page (Jira settings → Apps → Déjà Vu). Both copies refresh themselves every hour.'
           : 'Atlassian keeps each app install\'s data apart, so Jira has its own copy of the index, settings, pause switch and budget. Everything here applies to Jira (issue panel, badge, queue page, JQL, gadget, automation, Rovo in Jira). The Confluence banners use their own copy, managed in Confluence settings → Apps → Déjà Vu. Both copies refresh themselves every hour.'}</Text>
-      </SectionMessage>
+      </Note>
 
       {data.cost ? (
         <Stack space="space.100">
-          <Heading size="small">Cost and kill switch</Heading>
+          <BrandTitle>Cost and kill switch</BrandTitle>
           {data.cost.pause.paused ? (
             <SectionMessage appearance="warning" title={data.cost.pause.reason === 'admin' ? 'Déjà Vu is paused' : "Background work is paused: today's SQL budget is used up"}>
               <Text>{data.cost.pause.reason === 'admin'
@@ -115,7 +116,7 @@ const App = () => {
           {data.cost.days.length > 1 ? data.cost.days.map((d) => <Text key={d.day} size="small">{`${d.day}: SQL ${n(d.sqlWrites)} writes, ${n(d.sqlReads)} reads, ${n(d.events)} events, ${n(d.jobs)} jobs`}</Text>) : null}
           <Inline space="space.100">
             {data.cost.pause.paused && data.cost.pause.reason === 'admin'
-              ? <Button appearance="primary" onClick={() => setPaused(false)}>Resume Déjà Vu</Button>
+              ? <Button onClick={() => setPaused(false)}>Resume Déjà Vu</Button>
               : confirmPause
                 ? <><Button appearance="warning" onClick={() => setPaused(true)}>Yes, pause everything</Button><Button appearance="subtle" onClick={() => setConfirmPause(false)}>Cancel</Button></>
                 : <Button onClick={() => setConfirmPause(true)}>Pause Déjà Vu</Button>}
@@ -125,19 +126,19 @@ const App = () => {
       ) : null}
 
       <Stack space="space.100">
-        <Heading size="small">Index</Heading>
+        <BrandTitle>Index</BrandTitle>
         <Text>{`${total} items indexed: ${Object.entries(data.kinds).map(([k, n]) => `${n} ${k}`).join(', ') || 'none yet'}.`}</Text>
         <Text>{`Last run: ${stateText}${st.mode ? ` (${st.mode === 'recent' ? 'recent changes' : 'everything'})` : ''}${st.startedAt ? `, started ${st.startedAt.slice(0, 16).replace('T', ' ')}` : ''}${st.finishedAt ? `, finished ${st.finishedAt.slice(0, 16).replace('T', ' ')}` : ''} · ${st.issues} issues, ${st.pages} pages, ${st.errors} errors`}</Text>
         {st.lastError ? <Text size="small" color="color.text.danger">{st.lastError}</Text> : null}
         <Inline space="space.100">
-          <Button appearance="primary" onClick={() => reindex('full')}>Index everything</Button>
+          <Button onClick={() => reindex('full')}>Index everything</Button>
           <Button onClick={() => reindex('recent')}>Index recent changes</Button>
           <Button appearance="subtle" onClick={load}>Refresh</Button>
         </Inline>
       </Stack>
 
       {inConfluence ? null : <Stack space="space.100">
-        <Heading size="small">Issue badge</Heading>
+        <BrandTitle>Issue badge</BrandTitle>
         <Text>{`The "History" badge on incidents and promises (e.g. "Seen 4 times before") is ${data.badgeEnabled ? 'on' : 'off'}. It loads on every issue view; switching it off leaves the panel, Rovo agent and indexing running.`}</Text>
         <Inline space="space.100">
           <Button onClick={toggleBadge}>{data.badgeEnabled ? 'Turn badge off' : 'Turn badge on'}</Button>
@@ -145,19 +146,19 @@ const App = () => {
       </Stack>}
 
       <Stack space="space.100">
-        <Heading size="small">Triage AI (Forge LLM)</Heading>
+        <BrandTitle>Triage AI (Forge LLM)</BrandTitle>
         <Text>{data.llm ? `${data.llm.enabled ? 'On' : 'Off'} · ${data.llm.usage?.calls ?? 0} of ${data.llm.cap} calls used in ${data.llm.usage?.month ?? 'this month'} · ${(data.llm.usage?.inputTokens ?? 0) + (data.llm.usage?.outputTokens ?? 0)} tokens · ${data.llm.usage?.credits ?? 0} credits${data.llm.usage?.refused ? ` · ${data.llm.usage.refused} calls used the free template instead` : ''}` : 'Not available.'}</Text>
         <Text size="small">Triage briefs and fix-ticket drafts use Forge LLM, billed to the app developer. Set "llmEnabled": false or a different "llmMonthlyCalls" in the settings below; when off or over the cap, a free template is used.</Text>
       </Stack>
 
       {inConfluence ? null : <Stack space="space.100">
-        <Heading size="small">Expert pings</Heading>
+        <BrandTitle>Expert pings</BrandTitle>
         <Text>{notifyLine(data.settings as any)}</Text>
         <Text size="small">"suggest" (default): suggested experts are shown in the issue panel and on the triage board; nobody is pinged. "notify": on a new Highest or High incident that repeats a known problem, one comment mentions the top expert (two if close), only people who can open the issue and are not already on it, once per issue, at most 3 pings per person per day. The comment never includes the history or the brief. Set "triageNotify" and optionally "triageNotifyProjects" (e.g. ["OPS"]) below; "triageResponders" lists SRE/on-call people who work on every service.</Text>
       </Stack>}
 
       {inConfluence ? null : <Stack space="space.100">
-        <Heading size="small">Promise ageing</Heading>
+        <BrandTitle>Promise ageing</BrandTitle>
         <Text>{ageingLine(data.settings as any, data.ageing)}</Text>
         {data.ageing?.aged.length ? data.ageing.aged.slice(0, 10).map((p) => (
           <Text key={p.key} size="small"><Link href={p.url}>{p.key}</Link>{` ${p.title} · ${p.owner} · open ${p.ageDays} days · came back ${p.repeats.length}× since${p.repeats.length ? ` (${p.repeats.join(', ')})` : ''}${data.ageing!.alerted.includes(p.key) ? ' · alerted' : ''}`}</Text>
@@ -169,7 +170,7 @@ const App = () => {
       </Stack>}
 
       {inConfluence ? null : <Stack space="space.100">
-        <Heading size="small">Duplicate warning on the create screen</Heading>
+        <BrandTitle>Duplicate warning on the create screen</BrandTitle>
         <Text>{data.duplicateWarning ? `On for ${data.duplicateWarning.projects.join(', ')} (${data.duplicateWarning.contexts} issue types), since ${data.duplicateWarning.at.slice(0, 10)}.` : 'Off.'}</Text>
         <Text size="small">When someone leaves the Summary or Description field in the Create dialog, Déjà Vu checks the history and writes one line under Summary if the issue looks like an earlier one ("this may be a repeat of OPS-23 …", or "possibly already tracked as FERN-24 …"). It only names issues that person can open, never changes a field, and uses no AI. It applies to the projects in "jiraProjects". This feature is why the app asks for the Jira permissions "manage:jira-configuration" and "manage:jira-project": Jira requires them for any app that adds to the Create dialog. Déjà Vu uses them only to turn this warning on and off.</Text>
         <Inline space="space.100">
@@ -179,17 +180,17 @@ const App = () => {
       </Stack>}
 
       <Stack space="space.100">
-        <Heading size="small">Settings</Heading>
+        <BrandTitle>Settings</BrandTitle>
         <Text size="small">jiraProjects / confluenceSpaces: what to index (empty project list = all projects). occurredFieldName: date-time field with when an incident really happened. entities: services and shared resources with their aliases (old names, nicknames).</Text>
         <TextArea value={json} onChange={(e: any) => setJson(e.target.value)} resize="vertical" />
         <Inline space="space.100">
-          <Button appearance="primary" onClick={save}>Save settings</Button>
+          <Button onClick={save}>Save settings</Button>
           <Button onClick={useDemo}>Use demo settings</Button>
         </Inline>
       </Stack>
 
       <Stack space="space.100">
-        <Heading size="small">Recent actions (audit log)</Heading>
+        <BrandTitle>Recent actions (audit log)</BrandTitle>
         {data.audit.length ? data.audit.map((a, i) => <Text key={i} size="small">{`${a.at.slice(0, 16).replace('T', ' ')} · ${a.action} · ${a.target}`}</Text>) : <Text size="small">No write actions yet.</Text>}
       </Stack>
     </Stack>

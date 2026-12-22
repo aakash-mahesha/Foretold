@@ -37,7 +37,7 @@ const Edit = ({ config }: { config: Config }) => {
       <Label labelFor="dv-months">Period</Label>
       <Select inputId="dv-months" options={MONTHS} value={MONTHS.find((o) => o.value === months)} onChange={(o: any) => setMonths(o.value)} />
       <Inline space="space.100">
-        <Button appearance="primary" onClick={() => view.submit({ show, months })}>Save</Button>
+        <Button onClick={() => view.submit({ show, months })}>Save</Button>
         <Button onClick={() => view.close()}>Cancel</Button>
       </Inline>
     </Stack>
