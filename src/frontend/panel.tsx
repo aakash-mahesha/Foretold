@@ -277,7 +277,7 @@ function Triage() {
  * this change, each reason with its source. Shown on Change requests only. Read only: never sets the Change risk field.
  */
 /**
- * Hand-off (item 7), on an open fix ticket such as FERN-24: preview the history Déjà Vu would write into the
+ * Hand-off (item 7), on an open fix ticket such as FERN-24: preview the history Foretold would write into the
  * description, then (after a confirm dialog) write it, and optionally assign the ticket to the Jira Coding Agent,
  * which reads the description. Both writes run as the viewer; the buttons are off when they may not edit or assign.
  */
@@ -303,7 +303,7 @@ function HandoffCard() {
   };
   return (
     <Section title="Hand off with the history">
-      <Text>{`Whoever picks up ${v.key} (a person or ${agent}) reads its description. Déjà Vu can write what failed before, the stop-gaps not to repeat, and the limits your decisions set, into it.`}</Text>
+      <Text>{`Whoever picks up ${v.key} (a person or ${agent}) reads its description. Foretold can write what failed before, the stop-gaps not to repeat, and the limits your decisions set, into it.`}</Text>
       {v.notes.map((n) => <Note key={n} tone="warning"><Text size="small">{n}</Text></Note>)}
       {done ? (done.kind === 'error' ? <SectionMessage appearance="error"><Text>{done.text}</Text></SectionMessage> : <Note title="Done"><Text>{done.text}</Text></Note>) : null}
       <Inline space="space.100" shouldWrap>
@@ -326,7 +326,7 @@ function HandoffCard() {
           <Modal onClose={() => setConfirm(null)}>
             <ModalHeader><ModalTitle>{confirm === 'assign' ? `Hand ${v.key} to ${agent}?` : `Write the history into ${v.key}?`}</ModalTitle></ModalHeader>
             <ModalBody>
-              <Text>{`Déjà Vu will add a section "History for whoever fixes this" at the end of ${v.key}'s description, as you (an earlier Déjà Vu section is replaced; the rest of the description stays).${confirm === 'assign' ? ` Then it assigns ${v.key} to ${agent}${v.assignee ? `, instead of ${v.assignee}` : ''}, which starts working from the description.` : ''}`}</Text>
+              <Text>{`Foretold will add a section "History for whoever fixes this" at the end of ${v.key}'s description, as you (an earlier Foretold section is replaced; the rest of the description stays).${confirm === 'assign' ? ` Then it assigns ${v.key} to ${agent}${v.assignee ? `, instead of ${v.assignee}` : ''}, which starts working from the description.` : ''}`}</Text>
             </ModalBody>
             <ModalFooter>
               <Button appearance="subtle" onClick={() => setConfirm(null)}>Cancel</Button>

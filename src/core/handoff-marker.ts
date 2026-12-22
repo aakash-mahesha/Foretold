@@ -1,9 +1,9 @@
-// The markers of Déjà Vu's history block in a ticket description (see core/handoff.ts). Kept in a file with no imports,
+// The markers of Foretold's history block in a ticket description (see core/handoff.ts). Kept in a file with no imports,
 // so the indexer (core/doc.ts) can strip the block without importing the hand-off code.
 
-/** The heading that starts Déjà Vu's block in a description, and the line that ends it. */
-export const HANDOFF_TITLE = 'History for whoever fixes this (written by Déjà Vu)';
-export const HANDOFF_END = 'End of the Déjà Vu history. Clicking "Write the history" again replaces this block.';
+/** The heading that starts Foretold's block in a description, and the line that ends it. */
+export const HANDOFF_TITLE = 'History for whoever fixes this (written by Foretold)';
+export const HANDOFF_END = 'End of the Foretold history. Clicking "Write the history" again replaces this block.';
 
 const textOf = (node: any): string => (node?.text ?? '') + (node?.content ?? []).map(textOf).join('');
 
@@ -18,7 +18,7 @@ export function handoffRange(content: any[]): { from: number; to: number } | und
 }
 
 /**
- * The description without Déjà Vu's block. The indexer reads descriptions to match tickets; the block lists other
+ * The description without Foretold's block. The indexer reads descriptions to match tickets; the block lists other
  * incidents' titles and fixes, and indexing it would make a fix ticket look like every incident it summarises.
  */
 export function withoutHandoff(description: any): any {
