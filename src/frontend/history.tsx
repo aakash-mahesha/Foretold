@@ -1,4 +1,4 @@
-// Confluence macro "Déjà Vu: history of this problem" (item 18). Put it in a postmortem template: on every
+// Confluence macro "Déjà Vu (Deja Vu): history of this problem" (item 18). Put it in a postmortem template: on every
 // postmortem it shows, live, the earlier occurrences of the same problem, how each was fixed and how soon it came
 // back, the promises still open, and the decisions involved (with whether they need revisiting).
 
