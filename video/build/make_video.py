@@ -4,10 +4,14 @@ Build the Foretold demo video from video/SCRIPT.md.
 
     python3 video/build/make_video.py            # rough cut: slates for live shots + guide voice + captions
     python3 video/build/make_video.py --silent   # same, without the guide voice (for recording your voice over it)
+    python3 video/build/make_video.py --final    # the upload: fails if any slate or guide voice would be left in
 
 Drop-in files (optional, picked up automatically, any of .mov .mp4 .m4v for video, .m4a .wav .mp3 .aiff for voice):
-    video/build/takes/sNN.mov    your screen recording (or face-cam take) for scene NN, replaces the slate
-    video/build/voice/sNN.m4a    your voice for scene NN, replaces the guide voice; captions are re-timed to it
+    video/build/takes/sNN.mov    your screen recording (or face-cam take) for scene NN, replaces the slate. A face-cam
+                                 take keeps its own sound and length; a longer screen take makes the scene longer.
+                                 Scene 12 is half picture, half take: s12.mov holds only the Insights page.
+    video/build/voice/sNN.m4a    your voice for scene NN, replaces the guide voice (or the face-cam's own sound).
+                                 Silence before and after is fine: captions follow where the speech starts and ends.
 
 Outputs in video/build/out/:
     foretold-video.mp4     the cut (1920x1080, 30 fps, captions burned in)
@@ -28,6 +32,7 @@ OUT = os.path.join(HERE, 'out')
 TAKES = os.path.join(HERE, 'takes')
 VOICE = os.path.join(HERE, 'voice')
 SILENT = '--silent' in sys.argv
+FINAL = '--final' in sys.argv  # refuse to finish while a slate or the guide voice is left
 W, H, FPS = 1920, 1080, 30
 TTS_VOICE, TTS_RATE = 'Samantha', '178'
 LEAD, TAIL, GAP = 0.6, 0.7, 0.35  # seconds of air before the first line, after the last, between lines
@@ -176,19 +181,46 @@ def tts(text, path):
     return duration(path)
 
 
-def scene_audio(s, tmp):
-    """Returns (list of (start, end, text) captions, audio file or None, speech length)."""
+def has_audio(path):
+    return bool(run(['ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', path]).strip())
+
+
+def speech_bounds(path):
+    """Where the talking starts and ends in a recording (skips the silence before and after a take)."""
+    d = duration(path)
+    r = subprocess.run(['ffmpeg', '-hide_banner', '-i', path, '-af', 'silencedetect=noise=-35dB:d=0.4', '-f', 'null', '-'],
+                       capture_output=True, text=True)
+    starts = [float(x) for x in re.findall(r'silence_start: ([\d.]+)', r.stderr)]
+    ends = [float(x) for x in re.findall(r'silence_end: ([\d.]+)', r.stderr)]
+    begin = ends[0] if starts and starts[0] < 0.05 and ends else 0.0
+    finish = starts[-1] if starts and (not ends or starts[-1] > ends[-1]) else d
+    if finish - begin < 0.5:
+        begin, finish = 0.0, d
+    return begin, finish, d
+
+
+def timed_captions(sentences, begin, finish):
+    """Spread the lines over the speech, by their share of characters."""
+    total = sum(len(x) for x in sentences) or 1
+    caps, t = [], begin
+    for x in sentences:
+        dd = (finish - begin) * len(x) / total
+        caps.append((t, t + dd, x))
+        t += dd
+    return caps
+
+
+def scene_audio(s, tmp, face_take):
+    """
+    The scene's sound and its captions. In order of preference: your voice file (voice/sNN), the face-cam take's own
+    sound, then the guide voice. Returns (captions, [(start, file)], length, source).
+    """
     own = find(VOICE, f"s{s['n']:02d}", ['.m4a', '.wav', '.mp3', '.aiff'])
+    if not own and face_take and has_audio(face_take):
+        own = face_take
     if own:
-        d = duration(own)
-        total = sum(len(x) for x in s['sentences']) or 1
-        caps, t = [], LEAD
-        span = max(0.5, d - LEAD - 0.3)
-        for x in s['sentences']:
-            dd = span * len(x) / total
-            caps.append((t, t + dd, x))
-            t += dd
-        return caps, own, d, 'own'
+        begin, finish, d = speech_bounds(own)
+        return timed_captions(s['sentences'], begin, finish), [(0.0, own)], d, ('take' if own == face_take else 'own')
     parts, caps, t = [], [], LEAD
     for i, x in enumerate(s['sentences']):
         p = os.path.join(tmp, f'line{i}.aiff')
@@ -197,7 +229,7 @@ def scene_audio(s, tmp):
         caps.append((t, t + d, x))
         t += d + GAP
     speech = (t - GAP + TAIL) if parts else 0
-    return caps, parts, speech, 'tts'
+    return caps, ([] if SILENT else parts), speech, 'tts'
 
 
 def split_caption(start, end, text):
@@ -239,17 +271,29 @@ def take_clip(src, dur, out):
 
 
 def build_scene(s, tmp):
-    caps, audio, speech, src = scene_audio(s, tmp)
-    dur = max(float(s['planned']), speech + (0.4 if src == 'own' else 0))
-    s['duration'] = dur
-    # base picture, segment by segment
-    seg_files, t = [], 0.0
     segs = plan_segments(s)
+    take = find(TAKES, f"s{s['n']:02d}", ['.mov', '.mp4', '.m4v'])
+    has_face = any(k == 'face' for k, _, _ in segs)
+    caps, audio, speech, src = scene_audio(s, tmp, take if has_face else None)
+    dur = max(float(s['planned']), speech + (0.3 if src != 'tts' else 0))
+    # Segment lengths: planned shares of the scene; a take keeps its own length (face-cam always, screen takes when
+    # longer than planned, with a warning), and the scene grows to fit it.
+    lens = [dur * share for (_, _, share) in segs]
+    take_len = duration(take) if take else 0.0
+    for i, (kind, _, _) in enumerate(segs):
+        if take and kind == 'face':
+            lens[i] = max(take_len, lens[i] if src == 'tts' else 0, speech if len(segs) == 1 else 0)
+        elif take and kind == 'live' and take_len > lens[i] + 0.5:
+            print(f"  note: scene {s['n']} take is {take_len:.1f}s, planned {lens[i]:.1f}s: the scene is longer than in SCRIPT.md", flush=True)
+            lens[i] = take_len
+    dur = max(sum(lens), speech)
+    lens[-1] += dur - sum(lens)
+    s['duration'] = dur
+    s['placeholders'] = []
+    seg_files = []
     for i, (kind, pic, share) in enumerate(segs):
-        d = dur * share if i < len(segs) - 1 else dur - t
-        f = os.path.join(tmp, f'seg{i}.mp4')
-        take = find(TAKES, f"s{s['n']:02d}", ['.mov', '.mp4', '.m4v']) if kind in ('face', 'live') else None
-        if take:
+        d, f = lens[i], os.path.join(tmp, f'seg{i}.mp4')
+        if take and kind in ('face', 'live'):
             take_clip(take, d, f)
         elif kind == 'pic':
             picture_clip(os.path.join(PICS, pic), d, f)
@@ -257,8 +301,10 @@ def build_scene(s, tmp):
             png = os.path.join(tmp, f'slate{i}.png')
             slate(s, kind, png)
             still_clip(png, d, f)
+            s['placeholders'].append(f"slate ({kind})")
         seg_files.append(f)
-        t += d
+    if src == 'tts':
+        s['placeholders'].append('guide voice')
     lst = os.path.join(tmp, 'segs.txt')
     open(lst, 'w').write(''.join(f"file '{f}'\n" for f in seg_files))
     base = os.path.join(tmp, 'base.mp4')
@@ -276,14 +322,9 @@ def build_scene(s, tmp):
         last = nxt
     filt.append(f"{last}fade=t=in:st=0:d=0.25,fade=t=out:st={max(0, dur - 0.25):.3f}:d=0.25[vout]")
     n_img = len(chunks) + 1
-    audio_inputs = []
-    if src == 'own':
-        audio_inputs = [(LEAD * 0, audio)]
-    elif not SILENT:
-        audio_inputs = audio
     inputs += ['-f', 'lavfi', '-t', f'{dur:.3f}', '-i', 'anullsrc=r=48000:cl=stereo']
     mix = [f'[{n_img}:a]']
-    for j, (start, p) in enumerate(audio_inputs):
+    for j, (start, p) in enumerate(audio):
         inputs += ['-i', p]
         k = n_img + 1 + j
         ms = int(start * 1000)
@@ -309,13 +350,26 @@ def main():
     scenes = parse_script()
     if not scenes:
         sys.exit('no scenes found in video/SCRIPT.md')
+    if FINAL:
+        missing = []
+        for s in scenes:
+            kinds = {k for k, _, _ in plan_segments(s)}
+            stem = f"s{s['n']:02d}"
+            take = find(TAKES, stem, ['.mov', '.mp4', '.m4v'])
+            if kinds & {'face', 'live'} and not take:
+                missing.append(f'takes/{stem}.mov')
+            if not find(VOICE, stem, ['.m4a', '.wav', '.mp3', '.aiff']) and not ('face' in kinds and take and has_audio(take)):
+                missing.append(f'voice/{stem}.m4a')
+        if missing:
+            sys.exit('--final: still missing (the cut would contain slates or the guide voice):\n  ' + '\n  '.join(missing))
     clips = []
     for s in scenes:
         tmp = os.path.join(WORK, f"s{s['n']:02d}")
         shutil.rmtree(tmp, ignore_errors=True)
         os.makedirs(tmp)
         clips.append(build_scene(s, tmp))
-        print(f"scene {s['n']:2d} {s['title'][:40]:40s} {s['duration']:6.2f}s  voice={s['source']}", flush=True)
+        left = f"  placeholders: {', '.join(s['placeholders'])}" if s['placeholders'] else ''
+        print(f"scene {s['n']:2d} {s['title'][:40]:40s} {s['duration']:6.2f}s  sound={s['source']}{left}", flush=True)
     lst = os.path.join(WORK, 'scenes.txt')
     open(lst, 'w').write(''.join(f"file '{c}'\n" for c in clips))
     final = os.path.join(OUT, 'foretold-video.mp4')
