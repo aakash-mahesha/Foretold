@@ -8,7 +8,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { mapConfluencePage, mapJiraIssue, JIRA_FIELDS, CONFLUENCE_EXPAND } from '../src/core/doc';
+import { mapConfluencePage, mapJiraIssue, JIRA_FIELDS } from '../src/core/doc';
 import type { MatchConfig } from '../src/core/doc';
 import { extractFeatures } from '../src/core/features';
 import { MemoryIndex } from '../src/core/index-mem';
@@ -58,9 +58,25 @@ async function fetchSite() {
   } while (token);
   const pages: any[] = [];
   for (const space of settings.confluenceSpaces) {
-    for (let start = 0; ; start += 50) {
-      const r = await get(`/wiki/rest/api/content?spaceKey=${space}&type=page&limit=50&start=${start}&expand=${CONFLUENCE_EXPAND}`);
-      pages.push(...r.results); if (r.size < 50) break;
+    // Confluence removed the v1 content listing (410), so pages come from the v2 API and are adapted to the
+    // v1-like shape mapConfluencePage reads, the same way src/ingest/clients.ts does it for the app.
+    const sp = (await get(`/wiki/api/v2/spaces?keys=${space}`)).results?.[0];
+    if (!sp) throw new Error(`Confluence space ${space} not found`);
+    for (let next: string | undefined = `/wiki/api/v2/spaces/${sp.id}/pages?body-format=storage&limit=50&status=current`; next;) {
+      const r = await get(next);
+      for (const p of r.results ?? []) {
+        const labels = await get(`/wiki/api/v2/pages/${p.id}/labels?limit=100`).catch(() => ({ results: [] }));
+        pages.push({
+          id: p.id, title: p.title,
+          body: { storage: { value: p.body?.storage?.value ?? '' } },
+          metadata: { labels: { results: (labels.results ?? []).map((l: any) => ({ name: l.name })) } },
+          history: { createdDate: p.createdAt },
+          version: { when: p.version?.createdAt },
+          space: { key: space },
+          _links: { webui: p._links?.webui },
+        });
+      }
+      next = r._links?.next; // already starts with /wiki/api/v2/...
     }
   }
   const users: any[] = [];
