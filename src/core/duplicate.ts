@@ -46,7 +46,7 @@ export function queryFor(summary: string, description: string | undefined, asInc
   if (summary.trim().split(/\s+/).length < MIN_WORDS) return undefined;
   const content = emptyContent();
   content.text = text;
-  // Pasted error lines count as an error signature (as in "Ask Déjà Vu").
+  // Pasted error lines count as an error signature (as in "Ask Foretold").
   content.codeBlocks = [text.split('\n').filter((l) => /error|exception|fail|timeout|refused|denied|expired|oom|killed|cannot|too many|\[firing\]/i.test(l)).join('\n')].filter(Boolean);
   const doc: Doc = {
     id: `text:create:${now}`, source: 'jira', key: 'new issue', title: clip(summary.trim(), 120), url: '', kind: asIncident ? 'incident' : 'work', status: 'open',
@@ -66,7 +66,7 @@ export function hintFrom(res: RelatedResult, asIncident: boolean): DuplicateHint
     return {
       kind: 'repeat', key: top.key, title: top.title, url: top.url, status: top.statusText, occurrence, promise,
       // "may be": on the demo history about 1 in 10 first occurrences still gets a look-alike (see the eval).
-      text: `Déjà Vu: this may be a repeat of ${top.key} "${clip(top.title, 70)}" (it would be the ${ordinal(occurrence)} time).${promise ? ` The fix promised for it, ${promise.key}, is still open.` : ''} Check ${top.key} before creating a new incident.`,
+      text: `Foretold: this may be a repeat of ${top.key} "${clip(top.title, 70)}" (it would be the ${ordinal(occurrence)} time).${promise ? ` The fix promised for it, ${promise.key}, is still open.` : ''} Check ${top.key} before creating a new incident.`,
     };
   }
   const sl = shortlistFor([...res.debt, ...res.related, ...res.background, ...res.recurrence.items]);
@@ -76,6 +76,6 @@ export function hintFrom(res: RelatedResult, asIncident: boolean): DuplicateHint
   const state = top.status === 'done' ? `done${top.statusText ? ` (${top.statusText})` : ''}` : top.statusText ?? 'open';
   return {
     kind: 'tracked', key: top.key, title: top.title, url: top.url, status: top.statusText,
-    text: `Déjà Vu: possibly already tracked as ${top.key} "${clip(top.title, 70)}" (${state}). Check it before creating a new one.`,
+    text: `Foretold: possibly already tracked as ${top.key} "${clip(top.title, 70)}" (${state}). Check it before creating a new one.`,
   };
 }

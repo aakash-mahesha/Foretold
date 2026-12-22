@@ -1,16 +1,16 @@
-# Déjà Vu demo script
+# Foretold demo script
 
-The seeded demo site (Fernway, a fictional online plant shop) tells one story: checkout keeps failing for the same reason, and everyone keeps treating it as new. Each step below shows what Déjà Vu does for one role. All data is seeded demo data.
+The seeded demo site (Fernway, a fictional online plant shop) tells one story: checkout keeps failing for the same reason, and everyone keeps treating it as new. Each step below shows what Foretold does for one role. All data is seeded demo data.
 
-Before the demo: run **Index everything** once (Apps → Déjà Vu admin), and remove test items labelled `deja-vu-live-test`.
+Before the demo: run **Index everything** once (Apps → Foretold admin), and remove test items labelled `deja-vu-live-test`.
 
 ## 1. Developer on call: "has this happened before?"
 
 Open **OPS-51** (checkout stuck on "Placing your order").
 
-- The **History** badge says it was seen before; the Déjà Vu panel says **5th occurrence**, with a chart of the days between occurrences (the gaps shrink: it comes back faster).
+- The **History** badge says it was seen before; the Foretold panel says **5th occurrence**, with a chart of the days between occurrences (the gaps shrink: it comes back faster).
 - **Past occurrences and how they were fixed**: each fix, from the team's own words. Three were stop-gaps.
-- **Ask Déjà Vu** opens Rovo with the question ready: the answer explains the pattern, why the fixes did not stick (the PgBouncer promise FERN-24 has been open 221 days while it came back 4 times), and what to do now.
+- **Ask Foretold** opens Rovo with the question ready: the answer explains the pattern, why the fixes did not stick (the PgBouncer promise FERN-24 has been open 221 days while it came back 4 times), and what to do now.
 - Before merging a migration, the developer asks Rovo (or calls the MCP tool `check-change` from the IDE) with the diff `CREATE INDEX orders_customer_created_idx ON orders (...)`: *"breaks a rule your team wrote after an outage: CREATE INDEX CONCURRENTLY (migration guide; broken before in OPS-15)"*.
 
 ## 2. Project lead: triage without a meeting, then fix the cause
@@ -24,9 +24,9 @@ Still on the incident:
 
 ## 3. Product / project manager: plan with the history in view
 
-- On the FERN backlog, **… → Déjà Vu: before you start**: the gift-card epic builds on **ADR-005, which needs revisiting** (3 double-charge incidents since it was written); the new index story touches what broke in **OPS-15**; a chart counts the planned items per kind of risk.
+- On the FERN backlog, **… → Foretold: before you start**: the gift-card epic builds on **ADR-005, which needs revisiting** (3 double-charge incidents since it was written); the new index story touches what broke in **OPS-15**; a chart counts the planned items per kind of risk.
 - Open **ADR-003** in Confluence: the banner says *Revisit this decision: 6 incidents since it was written match its stated risk*, and the condition *checkout-api needs more than 8 pods* is met, quoting OPS-23: *HPA scales checkout-api from 6 to 12 pods*. **Show details** has the per-quarter chart.
-- **Apps → Déjà Vu → Insights → Planning**: open promises by owner (all overdue), how old they are, decisions to revisit. **This time last year**: the certificate expiry that comes back every November.
+- **Apps → Foretold → Insights → Planning**: open promises by owner (all overdue), how old they are, decisions to revisit. **This time last year**: the certificate expiry that comes back every November.
 
 ## 4. Customer-facing (support, sales, account managers)
 
@@ -42,4 +42,4 @@ Still on the incident:
 - The biggest repeat: checkout failures, 6 times since March and coming back faster, with the promised fix still open.
 - Triage cases settled without a meeting, and the estimated hours saved (its assumption is shown).
 
-The message: Déjà Vu turns "we have seen this before" from a feeling into a number, a name and a next step, inside the tools the team already uses.
+The message: Foretold turns "we have seen this before" from a feeling into a number, a name and a next step, inside the tools the team already uses.

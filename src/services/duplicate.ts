@@ -59,7 +59,7 @@ export async function setDuplicateWarning(enabled: boolean): Promise<DuplicateWa
     const viewType = p.type === 'service_desk' ? 'GICAgentView' : 'GIC';
     for (const t of p.issueTypes) contexts.push({ projectId: p.id, issueTypeId: t.id, viewType });
   }
-  const body = { name: 'Déjà Vu duplicate warning', description: 'Says under Summary when a new issue looks like an earlier one (Déjà Vu app).', data: '{"v":1}', contexts };
+  const body = { name: 'Foretold duplicate warning', description: 'Says under Summary when a new issue looks like an earlier one (Foretold app).', data: '{"v":1}', contexts };
   let id = prev?.id;
   if (!id || !(await jira.updateUiModification(id, body))) id = await jira.createUiModification(body);
   const state: DuplicateWarningState = { id, projects, contexts: contexts.length, at: new Date().toISOString() };

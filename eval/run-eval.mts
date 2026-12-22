@@ -1,4 +1,4 @@
-// Offline evaluation of the Déjà Vu matcher against the seeded site and seed/ground-truth.json.
+// Offline evaluation of the Foretold matcher against the seeded site and seed/ground-truth.json.
 //
 //   node --import ./eval/ts-resolve.mjs eval/run-eval.mts [--refresh] [--verbose] [--only c1-inc-5]
 //

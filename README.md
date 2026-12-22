@@ -1,8 +1,8 @@
-# Déjà Vu
+# Foretold
 
-Déjà Vu is an Atlassian Forge app for Jira, Jira Service Management, Confluence and Rovo. It stops teams from fighting the same problem twice.
+Foretold is an Atlassian Forge app for Jira, Jira Service Management, Confluence and Rovo. It stops teams from fighting the same problem twice.
 
-When an incident, a ticket or a page is created or changed, Déjà Vu relates it to the older items that matter and says why:
+When an incident, a ticket or a page is created or changed, Foretold relates it to the older items that matter and says why:
 
 - **Repeats:** earlier incidents with the same cause, and how each one was fixed ("6th occurrence, coming back faster: 30 days after the last one").
 - **Promises:** postmortem action items from those occurrences that are still open, with owner and age.
@@ -22,23 +22,23 @@ Matching is deterministic and explained: every result lists the reason (the same
 
 | Surface | What it does |
 |---|---|
-| Jira issue panel | Repeat banner with a "days between occurrences" chart, **Triage** (AI brief, who to ask, expert answer buttons, fix-ticket draft), **Problem management** (propose a Problem from the Nth occurrence, or link to the existing one), **Show on customer portal**, open promises with **Escalate**, past occurrences with **Link past occurrences**, postmortems, read-first documents, **Ask Déjà Vu**, **Re-check** |
+| Jira issue panel | Repeat banner with a "days between occurrences" chart, **Triage** (AI brief, who to ask, expert answer buttons, fix-ticket draft), **Problem management** (propose a Problem from the Nth occurrence, or link to the existing one), **Show on customer portal**, open promises with **Escalate**, past occurrences with **Link past occurrences**, postmortems, read-first documents, **Ask Foretold**, **Re-check** |
 | Issue badge ("History") | A tag on incidents and promises, such as "Seen 4 times before" or "Promised, 9 months late"; the flyout lists what it counted. Silent on other tickets |
-| Déjà Vu page (Apps → Déjà Vu) | **Insights**, a tab per audience with charts: Leadership (repeat rate, hours of impact from repeats, incidents per month first-time vs repeat, recurring problems), Customer-facing (incidents per service, known issues, what to tell a customer), Planning (promise debt by owner and age, decisions to revisit), Engineering (recurring error lines, the team's rules), This time last year (the coming weeks a year ago, problems that come back yearly). **Triage**: every case, who was asked, who took it, hours saved (estimate) |
+| Foretold page (Apps → Foretold) | **Insights**, a tab per audience with charts: Leadership (repeat rate, hours of impact from repeats, incidents per month first-time vs repeat, recurring problems), Customer-facing (incidents per service, known issues, what to tell a customer), Planning (promise debt by owner and age, decisions to revisit), Engineering (recurring error lines, the team's rules), This time last year (the coming weeks a year ago, problems that come back yearly). **Triage**: every case, who was asked, who took it, hours saved (estimate) |
 | Confluence page banner | On decision pages whose stated risk came true since they were written: matching incidents, revisit conditions met (with the incident's own words), open promises, a per-quarter chart |
-| Confluence macro "Déjà Vu (Deja Vu): history of this problem" | For postmortem templates: earlier occurrences, how each was fixed and how soon it came back (chart), why fixes did not stick, open promises, decisions involved |
-| Sprint / backlog action "Déjà Vu: before you start" | Planned items that touch what broke before, build on a decision to revisit, resemble a rejected idea, or have open promises in their area, with a chart |
+| Confluence macro "Foretold: history of this problem" | For postmortem templates: earlier occurrences, how each was fixed and how soon it came back (chart), why fixes did not stick, open promises, decisions involved |
+| Sprint / backlog action "Foretold: before you start" | Planned items that touch what broke before, build on a decision to revisit, resemble a rejected idea, or have open promises in their area, with a chart |
 | Workflow rules | Validator *a repeat needs a follow-up* (resolve), condition *promise still needed* (hides "Won't do" on a promise whose problem came back), post function *follow-up note on resolve* |
 | JSM portal | **Known issues right now** on the request form: incidents an agent published, with the workaround and the report count |
 | Post-incident reviews | A new review gets the incident's history as a comment: occurrences and fixes, earlier promises done and open, questions for the review |
-| Rovo agent "Déjà Vu" | Explains a problem's history and what to do now. Read actions: `get-evidence`, `find-related`, `get-followup-debt`, `get-triage`, `get-decisions`, `check-plan`, `check-change`, `check-deploy`. Two-step write actions (preview first, act only after the user confirms): `link-related`, `escalate-action-item`, `respond-to-triage`, `propose-problem` |
+| Rovo agent "Foretold" | Explains a problem's history and what to do now. Read actions: `get-evidence`, `find-related`, `get-followup-debt`, `get-triage`, `get-decisions`, `check-plan`, `check-change`, `check-deploy`. Two-step write actions (preview first, act only after the user confirms): `link-related`, `escalate-action-item`, `respond-to-triage`, `propose-problem` |
 | Rovo skill "check-history" | Lets other Rovo agents (Rovo Service, Studio agents) check history with the read actions |
 | Rovo MCP | `get-evidence`, `find-related`, `get-followup-debt`, `get-decisions`, `check-change`, `check-deploy` for IDEs and other MCP clients (Preview; an admin must enable it under Connected apps) |
 | Admin page | Index status, **Index everything** / **Index recent changes**, settings, issue badge switch, AI usage against the monthly cap, audit log |
 
 ## How it runs (and what it costs)
 
-- **On create or change only.** Issue and page events re-index one item. An unchanged item stops after one small read (a fingerprint). When an issue changed, Déjà Vu analyses it, stores the result with its triage brief, and opens a triage case if it has history. Opening the panel only *reads* that stored analysis: no new match, no database query, no AI call. There is no scheduled sweep and no crawl on install; full crawls run only when an admin starts one.
+- **On create or change only.** Issue and page events re-index one item. An unchanged item stops after one small read (a fingerprint). When an issue changed, Foretold analyses it, stores the result with its triage brief, and opens a triage case if it has history. Opening the panel only *reads* that stored analysis: no new match, no database query, no AI call. There is no scheduled sweep and no crawl on install; full crawls run only when an admin starts one.
 - **Decisions, rules, insights.** A decision page's health is checked when the page changes, when an incident that matches it is analysed, and after **Index everything**; the banner only reads it. Rules are read from pages when they are indexed. Insights facts are rebuilt weekly (scheduled trigger) or with **Rebuild now**.
 - **Triage loop.** Suggested experts answer "Same problem, I'll take it", "Related, different cause" or "Not mine" in the panel or in Rovo; every answer is recorded as that person and written to the audit log. "Same problem" makes them the owner and attaches the fix-ticket draft for the scrum master.
 - **AI cost is capped.** Triage briefs and fix-ticket drafts use Forge LLM (the cheapest active Claude model), billed to the app developer. Default cap: 200 calls a month. When the cap is reached, or `llmEnabled` is false, a free template written from the same evidence is used instead. A brief is rewritten only when the evidence changes.
@@ -75,15 +75,15 @@ forge install -e <your-environment> --site <your-site>.atlassian.net --product j
 forge install -e <your-environment> --site <your-site>.atlassian.net --product confluence
 ```
 
-Then, in Jira, go to **⚙ Settings → Apps → Déjà Vu**:
+Then, in Jira, go to **⚙ Settings → Apps → Foretold**:
 1. Choose what to index, or click **Use demo settings** for the seeded demo site.
 2. Click **Index everything** (it also computes the badges, the decision banners and the rules).
-3. Open an incident and the **Déjà Vu** panel from the issue's **Apps** button.
+3. Open an incident and the **Foretold** panel from the issue's **Apps** button.
 
 Optional:
-- **Workflow rules:** in the incident workflow, add the validator *Déjà Vu (Deja Vu): a repeat needs a follow-up* and the post function *Déjà Vu (Deja Vu): follow-up note on resolve* to the resolve transition; in the action item workflow, add the condition *Déjà Vu (Deja Vu): promise still needed* to the "Won't do" transition.
-- **Postmortem template:** insert the macro *Déjà Vu (Deja Vu): history of this problem*.
-- **MCP:** enable the Déjà Vu MCP server under Connected apps, then call `check-change` with a diff from your IDE.
+- **Workflow rules:** in the incident workflow, add the validator *Foretold: a repeat needs a follow-up* and the post function *Foretold: follow-up note on resolve* to the resolve transition; in the action item workflow, add the condition *Foretold: promise still needed* to the "Won't do" transition.
+- **Postmortem template:** insert the macro *Foretold: history of this problem*.
+- **MCP:** enable the Foretold MCP server under Connected apps, then call `check-change` with a diff from your IDE.
 
 ## Development workflow
 
@@ -136,7 +136,7 @@ src/ingest/     Jira/Confluence clients, indexer and crawls
 src/services/   use cases: analysis, triage cases, LLM (capped), badge, related history
 src/actions/    Rovo/MCP action handlers
 src/resolvers/  issue panel, triage board and admin page resolvers
-src/frontend/   UI Kit issue panel, badge, triage board, admin page, Ask Déjà Vu button
+src/frontend/   UI Kit issue panel, badge, triage board, admin page, Ask Foretold button
 src/agent/      Rovo agent prompt
 src/skills/     Rovo skill "check-history"
 seed/           demo world, corpus, settings, ground truth

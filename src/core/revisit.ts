@@ -1,7 +1,7 @@
 // Living decisions (roadmap item 15): does the history since a decision was written match the risk it named?
 //
 // A decision page (ADR, RFC, design, guide) usually says what could go wrong ("Consequences and risk") and when to
-// look at it again ("Revisit when"). Déjà Vu matches incidents that happened AFTER the page was written against
+// look at it again ("Revisit when"). Foretold matches incidents that happened AFTER the page was written against
 // those sections only (not the whole page, which would match everything that touches the same service), and checks
 // the revisit conditions against the incidents' own words:
 //
@@ -97,7 +97,7 @@ const countFrom = (written: string, revisited?: string) => {
   return r && r > written ? r : written;
 };
 
-/** A decision page: what Déjà Vu treats as a "living decision". */
+/** A decision page: what Foretold treats as a "living decision". */
 export function isDecision(doc: Mapped['doc']): boolean {
   return doc.source === 'confluence' && doc.kind === 'design';
 }

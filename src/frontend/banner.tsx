@@ -10,7 +10,7 @@ import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { BarChart, Box, Button, Inline, Link, Lozenge, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, SectionMessage, Stack, Strong, Text, xcss } from '@forge/react';
 import { call } from './call';
 import { RefList } from './refs';
-import { AskDejaVu } from './ask';
+import { AskForetold } from './ask';
 import type { DecisionHealth } from '../core/revisit';
 import { headline } from '../core/reproposal';
 import type { Reproposal } from '../core/reproposal';
@@ -50,7 +50,7 @@ const App = () => {
   if (!showHealth && !rp && !rb && !mt) return null;
   return (
     <Stack space="space.200">
-      {paused ? <Text size="small" color="color.text.warning">Déjà Vu is paused by an admin: showing saved results; nothing new is analysed until it is resumed.</Text> : null}
+      {paused ? <Text size="small" color="color.text.warning">Foretold is paused by an admin: showing saved results; nothing new is analysed until it is resumed.</Text> : null}
       {mt ? <MeetingBanner m={mt} /> : null}
       {rb ? <RunbookBanner r={rb} /> : null}
       {rp ? <ReproposalBanner r={rp} /> : null}
@@ -63,7 +63,7 @@ const App = () => {
 const MeetingBanner = ({ m }: { m: Meeting }) => {
   const found = m.tasks.filter((t) => t.ticket && t.verdict !== 'new');
   return (
-    <Banner appearance="information" title={`Déjà Vu: ${m.headline}`}>
+    <Banner appearance="information" title={`Foretold: ${m.headline}`}>
       <Stack space="space.150">
         {found.map((t) => (
           <Stack key={t.task.id} space="space.050">
@@ -77,7 +77,7 @@ const MeetingBanner = ({ m }: { m: Meeting }) => {
           </Stack>
         ))}
         <Text size="small" color="color.text.subtlest">{m.judged === 'llm'
-          ? `Matched by Déjà Vu AI against existing Jira work; ticket status and owner are from Jira. ${m.tasks.length - found.length} other action item${m.tasks.length - found.length === 1 ? ' looks' : 's look'} new. Checked ${m.at.slice(0, 16).replace('T', ' ')} UTC.`
+          ? `Matched by Foretold AI against existing Jira work; ticket status and owner are from Jira. ${m.tasks.length - found.length} other action item${m.tasks.length - found.length === 1 ? ' looks' : 's look'} new. Checked ${m.at.slice(0, 16).replace('T', ' ')} UTC.`
           : `Not checked by AI (${m.note ?? 'unavailable'}): "possibly" means the ticket is the closest match, not that it is the same work. Checked ${m.at.slice(0, 16).replace('T', ' ')} UTC.`}</Text>
       </Stack>
     </Banner>
@@ -86,7 +86,7 @@ const MeetingBanner = ({ m }: { m: Meeting }) => {
 
 /** Item 17: what history says about this runbook. Quotes are the incident's or postmortem's own words. */
 const RunbookBanner = ({ r }: { r: RunbookView }) => (
-  <Banner appearance={r.level} title={`Déjà Vu: ${r.headline}`}>
+  <Banner appearance={r.level} title={`Foretold: ${r.headline}`}>
     <Stack space="space.150">
       {r.harms.map((x) => (
         <Stack key={x.source.key} space="space.075">
@@ -109,7 +109,7 @@ const RunbookBanner = ({ r }: { r: RunbookView }) => (
         </Stack>
       ) : null}
       <Text size="small" color="color.text.subtlest">{`From the incidents, postmortems and tickets that cite this runbook. Checked ${r.at.slice(0, 16).replace('T', ' ')} UTC, when it or something citing it last changed.`}</Text>
-      <AskDejaVu prompt="Is this runbook safe to follow? What went wrong when it was followed before, what was supposed to change, and what should be fixed on this page?" hint="Rovo reviews this runbook against its history." />
+      <AskForetold prompt="Is this runbook safe to follow? What went wrong when it was followed before, what was supposed to change, and what should be fixed on this page?" hint="Rovo reviews this runbook against its history." />
     </Stack>
   </Banner>
 );
@@ -118,7 +118,7 @@ const RunbookBanner = ({ r }: { r: RunbookView }) => (
 const ReproposalBanner = ({ r }: { r: Reproposal }) => (
   <Stack space="space.150">
     {r.matches.map((m) => (
-      <Banner key={m.page.id} appearance={m.verdict === 'reproposes' ? 'warning' : 'information'} title={`Déjà Vu: ${headline(m)}`}>
+      <Banner key={m.page.id} appearance={m.verdict === 'reproposes' ? 'warning' : 'information'} title={`Foretold: ${headline(m)}`}>
         <Stack space="space.150">
           <Inline space="space.100" alignBlock="center" shouldWrap>
             <Link href={m.page.url} openNewTab>{m.page.title}</Link>
@@ -140,9 +140,9 @@ const ReproposalBanner = ({ r }: { r: Reproposal }) => (
           ) : null}
           {m.differs && !/^nothing\.?$/i.test(m.differs) ? <Text size="small"><Strong>What is new this time:</Strong> {m.differs}</Text> : null}
           <Text size="small" color="color.text.subtlest">{m.verdict === 'reproposes'
-            ? `Judged by Déjà Vu AI from the two proposals; the rejection details are quoted from the rejected page. Checked ${r.at.slice(0, 16).replace('T', ' ')} UTC.`
+            ? `Judged by Foretold AI from the two proposals; the rejection details are quoted from the rejected page. Checked ${r.at.slice(0, 16).replace('T', ' ')} UTC.`
             : `Not judged by AI (${r.note ?? 'unavailable'}): the two pages only overlap in the services they touch. Checked ${r.at.slice(0, 16).replace('T', ' ')} UTC.`}</Text>
-          <AskDejaVu prompt={`Does the proposal on this page re-propose "${m.page.title}", which was rejected? What were the reasons, are they still true, and what would need to change?`} hint="Rovo compares this proposal with the rejected one." />
+          <AskForetold prompt={`Does the proposal on this page re-propose "${m.page.title}", which was rejected? What were the reasons, are they still true, and what would need to change?`} hint="Rovo compares this proposal with the rejected one." />
         </Stack>
       </Banner>
     ))}
@@ -156,7 +156,7 @@ const DecisionBanner = ({ h }: { h: Health }) => {
   const manual = h.conditions.filter((c) => !c.checkable);
 
   return (
-    <Banner appearance={h.verdict === 'revisit' ? 'warning' : 'information'} title={`Déjà Vu: ${h.headline}`}>
+    <Banner appearance={h.verdict === 'revisit' ? 'warning' : 'information'} title={`Foretold: ${h.headline}`}>
       <Stack space="space.150">
         {h.risk ? <Text><Strong>Risk this page named:</Strong> {h.risk}</Text> : null}
         {met.map((c) => (
@@ -186,7 +186,7 @@ const DecisionBanner = ({ h }: { h: Health }) => {
         <Text size="small" color="color.text.subtlest">{`${h.revisitedAt ? `Counting incidents since this decision was last revisited on ${h.revisitedAt}. ` : ''}Revisited this decision? Add a line "Revisited: ${new Date().toISOString().slice(0, 10)}" to the page (or set its status to Superseded): this banner clears, and comes back only if a matching incident happens after that date.`}</Text>
         <Inline space="space.100" alignBlock="center" shouldWrap>
           <Button appearance="subtle" onClick={() => setOpen(true)}>Show details</Button>
-          <AskDejaVu prompt={`Should we revisit the decision "${h.page.title}"? Which incidents since it was written match its stated risk, which revisit conditions are met, and what should we do now?`} hint="Rovo explains what changed since this decision and what to do." />
+          <AskForetold prompt={`Should we revisit the decision "${h.page.title}"? Which incidents since it was written match its stated risk, which revisit conditions are met, and what should we do now?`} hint="Rovo explains what changed since this decision and what to do." />
         </Inline>
         {/* Details open in a pop-up: the banner area has a fixed height and does not scroll. */}
         <ModalTransition>

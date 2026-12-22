@@ -1,6 +1,6 @@
-// The kill switch (cost guardrails). Two ways Déjà Vu stops spending:
+// The kill switch (cost guardrails). Two ways Foretold stops spending:
 //
-//   admin pause   a Jira admin clicks "Pause Déjà Vu" on the admin page. Stops all background work (issue and page
+//   admin pause   a Jira admin clicks "Pause Foretold" on the admin page. Stops all background work (issue and page
 //                 events, queue jobs, the weekly digest), every AI call, every analysis a view would start, the
 //                 create-screen check and the "Re-check" / "Index everything" buttons. Panels and banners keep
 //                 showing what is already stored. Stays until an admin clicks "Resume".
@@ -54,7 +54,7 @@ export async function adminPaused(): Promise<boolean> {
   return s.paused && s.reason === 'admin';
 }
 
-export const PAUSED_MESSAGE = 'Déjà Vu is paused by an admin: nothing new is analysed until it is resumed on the admin page.';
+export const PAUSED_MESSAGE = 'Foretold is paused by an admin: nothing new is analysed until it is resumed on the admin page.';
 
 export async function setPaused(paused: boolean, accountId: string): Promise<PauseState> {
   if (paused) await kvs.set(KEY, { since: new Date().toISOString(), by: accountId });

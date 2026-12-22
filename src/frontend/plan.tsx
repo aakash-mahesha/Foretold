@@ -26,7 +26,7 @@ const App = () => {
       .then((x) => (x.error ? setError(x.error) : setR(x.report ?? null))).catch((e) => setError(String(e)));
   }, [ctx]);
 
-  if (error) return <SectionMessage appearance="error" title="Déjà Vu could not check this plan"><Text>{error}</Text></SectionMessage>;
+  if (error) return <SectionMessage appearance="error" title="Foretold could not check this plan"><Text>{error}</Text></SectionMessage>;
   if (!r) return <Inline space="space.100" alignBlock="center"><Spinner size="small" /><Text>Checking the planned items against your history…</Text></Inline>;
 
   const chart = (Object.keys(LABEL) as (keyof typeof LABEL)[]).map((k) => ({ risk: LABEL[k], items: r.counts[k] })).filter((x) => x.items > 0);
