@@ -6,7 +6,7 @@ import { Box, Inline, Link, Lozenge, Stack, Text, xcss } from '@forge/react';
 import { isIssueKey, type Ref } from '../core/ref';
 import { brandLook } from './theme';
 
-const row = xcss({ paddingBlock: 'space.050', paddingInline: 'space.100', borderRadius: 'radius.medium', backgroundColor: 'color.background.neutral.subtle.hovered' });
+const row = xcss({ paddingBlock: 'space.050', paddingInline: 'space.100', borderRadius: 'radius.medium', backgroundColor: 'color.background.accent.green.subtlest' });
 const keyCell = xcss({ minWidth: '72px' });
 
 const short = (s: string, n = 70) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);

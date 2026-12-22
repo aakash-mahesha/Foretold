@@ -14,7 +14,7 @@ import type { ProblemProposal } from '../core/problem';
 import type { ApprovalView } from '../services/approval';
 import type { ChangeRisk, RiskRef } from '../core/changerisk';
 import { debtSummary, docPurpose, matchLabel, occurrenceRows, occurrencesSummary, promisedAfter, readableReasons, relatedSummary } from '../core/explain';
-import { BrandHeader, BrandTitle, Note, brandLook } from './theme';
+import { BrandCard, BrandHeader, brandLook, BrandTitle, Note } from './theme';
 
 const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 0 : n % 10]}`;
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
@@ -164,7 +164,7 @@ function ApprovalCard({ tcase, onDone }: { tcase: TriageCase; onDone: (c: Triage
       <Select inputId="dv-sprint" name="sprint" options={options} value={chosen} onChange={(o: any) => setSprint(o?.value === -1 || o === null ? undefined : o.value)} />
       {!sprints.length ? <Text size="small" color="color.text.subtlest">{`${view.defaults.project} has no scrum board with an open sprint: the ticket goes to the backlog.`}</Text> : null}
       {view.defaults.reuseKey ? <Note><Text>{`${view.defaults.reuseKey} is an open promise that already covers this fix. Moving it avoids a duplicate ticket.`}</Text></Note> : null}
-      {blocked ? <SectionMessage appearance="warning"><Text>{blocked}</Text></SectionMessage> : null}
+      {blocked ? <Note tone="warning"><Text>{blocked}</Text></Note> : null}
       {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
       <Inline space="space.100" shouldWrap alignBlock="center">
         {view.defaults.reuseKey ? <Button isDisabled={busy || !!blocked} onClick={() => go(true)}>{`Move ${view.defaults.reuseKey} ${sprint !== undefined ? 'into the sprint' : 'to the assignee'}`}</Button> : null}
@@ -286,11 +286,12 @@ function ChangeRiskCard() {
     setBusy(false);
     if (r.error) setError(r.error); else if (r.risk) setRisk(r.risk);
   };
-  const look = risk.level === 'high' ? 'warning' : risk.level === 'medium' ? 'information' : 'success';
+  const tone = risk.level === 'high' ? 'warning' : 'info';
+  const badge = risk.level === 'high' ? 'High risk' : risk.level === 'medium' ? 'Medium risk' : 'Low risk';
   const refLink = (ref: RiskRef) => <Link key={ref.key} href={ref.url} openNewTab>{/^[A-Z][A-Z0-9]+-\d+$/.test(ref.key) ? `${ref.key} ${short(ref.title, 60)}` : short(ref.title, 70)}</Link>;
   return (
     <Section title="Change risk from your history">
-      <SectionMessage appearance={look} title={risk.headline}>
+      <BrandCard title={risk.headline} tone={tone} badge={badge}>
         <Stack space="space.100">
           {risk.reasons.map((r, i) => (
             <Box key={i} xcss={rowBox}>
@@ -307,7 +308,7 @@ function ChangeRiskCard() {
           {risk.follows.length ? <Inline space="space.100" alignBlock="center" shouldWrap><Lozenge appearance="success">Follows</Lozenge>{risk.follows.map(refLink)}</Inline> : null}
           {risk.timing ? <Text size="small">{`Timing: ${risk.timing.text}`}</Text> : null}
         </Stack>
-      </SectionMessage>
+      </BrandCard>
       {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage> : null}
       <Inline space="space.100" alignBlock="center" shouldWrap>
         <Text size="small" color="color.text.subtlest">{`For the change approvers. Read only: Déjà Vu does not set this request's Change risk field. Assessed ${risk.at.slice(0, 16).replace('T', ' ')} UTC from your incidents, postmortems, decisions and written rules${risk.hidden ? `; ${risk.hidden} item${risk.hidden > 1 ? 's' : ''} you cannot open ${risk.hidden > 1 ? 'are' : 'is'} left out` : ''}.`}</Text>

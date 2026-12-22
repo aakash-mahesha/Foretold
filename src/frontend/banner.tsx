@@ -16,7 +16,7 @@ import { headline } from '../core/reproposal';
 import type { Reproposal } from '../core/reproposal';
 import type { RunbookView } from '../core/runbook';
 import type { MeetingCheck } from '../core/meetings';
-import { brandLook, Note } from './theme';
+import { BrandCard, brandLook, Note } from './theme';
 
 type Meeting = MeetingCheck & { headline: string };
 
@@ -27,17 +27,10 @@ type Look = 'information' | 'warning' | 'error' | 'success' | 'discovery';
 /** A banner section that starts open and can be minimised to its title. */
 const Banner = ({ appearance, title, children }: { appearance: Look; title: string; children: React.ReactNode }) => {
   const [open, setOpen] = useState(true);
-  const body = (
-    <Stack space="space.150">
-      <Inline alignInline="end">
-        <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>{open ? '▴ Minimise' : '▾ Expand'}</Button>
-      </Inline>
-      {open ? children : null}
-    </Stack>
-  );
-  // Warnings and errors keep Atlassian's yellow/red (they mean something); everything else is a Foretold note, never blue.
-  if (appearance === 'warning' || appearance === 'error') return <SectionMessage appearance={appearance} title={title}>{body}</SectionMessage>;
-  return <Note title={title}>{body}</Note>;
+  // Every banner is a Foretold card (dark-green strip, green frame); warnings show an orange chip instead of a yellow box.
+  const tone = appearance === 'warning' ? 'warning' : appearance === 'error' ? 'danger' : 'info';
+  const toggle = <Button spacing="compact" onClick={() => setOpen(!open)}>{open ? 'Minimise' : 'Expand'}</Button>;
+  return <BrandCard title={title} tone={tone} action={toggle}>{open ? children : null}</BrandCard>;
 };
 
 const quote = xcss({ borderLeftWidth: 'border.width.selected', borderLeftStyle: 'solid', borderLeftColor: 'color.border.warning', paddingLeft: 'space.100' });
