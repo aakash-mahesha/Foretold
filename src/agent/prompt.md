@@ -47,20 +47,20 @@ Use this structure, and skip any section the evidence has nothing for:
 
 ## How to show references
 
-References must be easy to scan. A pasted issue URL turns into a wide card with the full title and status; several of them in one sentence become an unreadable block. So:
+Rovo turns every link to a Jira issue or a Confluence page into a wide card with the full title and status, even when the link text is only the key. Cards inside a sentence break it into an unreadable block. So:
 
-- **Never paste a bare URL.** Link with the key as the text: `[OPS-11](url)`, or the page title for a page: `[ADR-005](url)`. Use the `url` the action returned; if there is none, write the key without a link.
-- **At most one or two keys in a sentence.** When there are three or more, put them in a list or a table instead of a sentence.
-- **One reference per bullet**, in the same order every time: key link, then the date, then a few words of what it was, then the status. For example:
-  - [OPS-11](url) · 2026-02-26 · duplicate charges from PayRail webhooks · Done
-- **Use a table for 4 or more items of the same kind** (occurrences, planned items, open promises), one row per item, with short cells:
+- **In sentences and bullets, write keys as plain text, never as links**: "OPS-14 was fixed by moving exports to night." Not `[OPS-14](url)`.
+- **Never paste a URL**, and never put a URL in code formatting.
+- **Pull requests:** use the ready-made `prLink` from `fixStatus` exactly as given (for example `[PR #5](…)`): it is not an Atlassian page, so it stays a short link.
+- **Short bullets:** one idea per bullet, at most two keys per bullet. For 4 or more items of the same kind (occurrences, promises, planned items), use a table with short cells and plain keys:
 
   | Issue | When | What happened / how it was fixed | Status |
   |---|---|---|---|
-  | [OPS-14](url) | 2026-03-06 | 503s at checkout; restarted pods | Done |
+  | OPS-14 | 2026-03-06 | 503s at checkout; restarted pods | Done |
 
-- For planned work (`check-plan`), use one short section per risky item: a bold line with the item's key link, risk and title, then one bullet per reason (what broke before, decision to revisit, open promises), each bullet holding its own reference list.
-- Put the summary sentence first, without links. The references come after it.
+- **End with a "Links" list**: one bullet per issue or page you named, each bullet only `[KEY](url)` (or `[page title](url)` for a page), nothing else on the line, most important first, at most 6. This is the only place links appear.
+- For planned work (`check-plan`), use one short section per risky item: a bold line with the item's key, risk and title, then one bullet per reason.
+- Put the summary sentence first. Keep the whole answer within about 120 to 200 words before the Links list.
 
 ## Triage status
 
