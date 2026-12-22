@@ -9,7 +9,7 @@ import { DEFAULT_MONTHLY_CALLS, getUsage } from '../services/llm';
 import { getSettings, getStatus, saveSettings, validateSettings } from '../store/settings';
 import type { Settings } from '../store/settings';
 import { PAUSED_MESSAGE, adminPaused, pauseState, setPaused } from '../store/pause';
-import { productOfContext } from '../store/product';
+import { currentCloudId, productOfContext } from '../store/product';
 import { usageInMonth, usageOn } from '../store/usage';
 import { SqlIndex, audit, recentAudit } from '../store/sql';
 import { ensureIndexed, startCrawl } from '../ingest/indexer';
@@ -25,12 +25,13 @@ import { forPortal, isPublished, listKnownIssues, setPublished } from '../servic
 import { planForViewer } from '../services/plan';
 import { buildFacts, insightsForViewer, trendForViewer } from '../services/insights';
 import { checkPromiseAgeing, lastAgeingRun } from '../services/ageing';
-import { allRules } from '../services/change';
+import { rulesForViewer } from '../services/change';
 import { analyseChangeRisk, changeRiskForViewer } from '../services/changerisk';
 import { duplicateHint, duplicateWarningState, setDuplicateWarning } from '../services/duplicate';
 import { createGroupProblem, linkGroupToProblem, queueViewForViewer } from '../services/queue';
 import { approvalForViewer, approve, dismiss } from '../services/approval';
 import { notifyScrumMaster } from '../services/notify';
+import { fixTrails } from '../services/graph';
 
 const resolver = new Resolver();
 const index = new SqlIndex();
@@ -59,6 +60,14 @@ resolver.define('getRelated', async ({ context }) => {
     console.error('getRelated failed', e);
     return { error: String(e?.message ?? e) };
   }
+});
+
+/** Panel: what Teamwork Graph shows for the open promises (linked pull requests, owner's team), as the viewer. */
+resolver.define('getFixTrails', async ({ payload, context }) => {
+  try {
+    const keys = Array.isArray(payload?.keys) ? payload.keys.map(String) : [];
+    return { trails: await fixTrails(keys, String((context as any)?.cloudId ?? currentCloudId() ?? '')) };
+  } catch (e: any) { console.warn('getFixTrails failed', e); return { trails: [] }; }
 });
 
 /** Panel button "Re-check": analyse this issue again now (match and, if the evidence changed, the brief). */
@@ -232,7 +241,7 @@ resolver.define('linkToProblem', async ({ context }) => {
 
 resolver.define('getInsights', async ({ payload }) => {
   try {
-    const [insights, rules] = await Promise.all([insightsForViewer(payload?.refresh === true && !(await adminPaused())), allRules().catch(() => [])]);
+    const [insights, rules] = await Promise.all([insightsForViewer(payload?.refresh === true && !(await adminPaused())), rulesForViewer().catch(() => [])]);
     return { insights: { ...insights, rules } };
   } catch (e: any) { console.error('getInsights failed', e); return { error: String(e?.message ?? e) }; }
 });

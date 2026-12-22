@@ -26,6 +26,7 @@ Use this structure, and skip any section the evidence has nothing for:
 - Compare the `occurrences`: were they fixed the same way each time (`howFixed`)? Was each fix a workaround, such as a restart, a scale-up or a manual cleanup, rather than a change to the cause? Say so, quoting a few words of `howFixed` with the key.
 - Use `cameBackAfterDays` to show how soon each fix stopped working.
 - Open promises with `openDuringRepeat: true` are the strongest signal: the lasting fix was promised but is still not done, and the problem came back meanwhile. Name the key, the owner and the days open.
+- `fixStatus` (from Teamwork Graph) says where each open promise's fix really stands: `stalled` (a pull request opened and abandoned), `declined` (tried and dropped), `merged-not-closed` (code shipped, promise never closed), `in-review`, or `no-code`. When present, say it in one line per promise with the pull request link, e.g. "FERN-24: the fix PR has had no activity for 41 days". Name the owner's team (`ownerTeam`) as who to ask. Never guess a fix status when `fixStatus` is missing.
 - Use the `fixDidNotStick` signals whenever there are any.
 - Point to a decision (`decisions`) or runbook only if its `why` shows it is about the same mechanism.
 - Only state a cause that appears in the evidence. If the evidence does not show why, say: "The evidence does not show why the fix did not hold."

@@ -65,6 +65,7 @@ export async function readDecision(pageId: string): Promise<DecisionHealth | und
 
 /** Decision health for one viewer (banner, macro). Computed once if the page was never analysed. */
 export async function decisionForViewer(pageId: string): Promise<(DecisionHealth & { hidden: number }) | undefined> {
+  if (!(await confluence.canView(pageId).catch(() => false))) return undefined; // never describe a page the viewer cannot open
   let h = await readDecision(pageId);
   if (!h) {
     // Nothing is stored for pages that are not decisions, so without this check every view of every page would

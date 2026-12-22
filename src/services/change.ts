@@ -12,7 +12,7 @@ import { findRelated } from '../core/match';
 import { addedLines, checkChange, deployWindow, extractRules } from '../core/change';
 import type { ChangeCheck, Rule, WindowCheck } from '../core/change';
 import { citingIncidents } from '../core/revisit';
-import { jira } from '../ingest/clients';
+import { confluence, jira } from '../ingest/clients';
 import { SqlIndex } from '../store/sql';
 import { matchConfig } from '../store/settings';
 
@@ -39,10 +39,17 @@ export async function allRules(): Promise<Rule[]> {
   return out;
 }
 
+/** The rules whose page the current user can read (rule text and page titles never show from a page they cannot open). */
+export async function rulesForViewer(): Promise<Rule[]> {
+  const rules = await allRules();
+  const visible = await confluence.visiblePages(rules.map((r) => r.page.id));
+  return rules.filter((r) => visible.has(r.page.id));
+}
+
 /** Check a diff (or pasted code) against the team's written rules and its incidents, as the user (visible items only). */
 export async function checkChangeForUser(diff: string): Promise<ChangeCheck> {
   const { cfg, site } = await matchConfig();
-  const rules = await allRules();
+  const rules = await rulesForViewer();
   const lines = addedLines(diff);
   const content = emptyContent();
   content.text = lines.join('\n');

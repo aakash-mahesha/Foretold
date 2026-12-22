@@ -95,8 +95,9 @@ export async function followupDebt(service?: string): Promise<{ service?: string
   const { cfg } = await matchConfig();
   const want = service ? (findEntities(service, cfg)[0] ?? service.toLowerCase().trim()) : undefined;
   const now = Date.now();
-  const items = (await index.openActionItems())
-    .filter((s) => !want || s.doc.services.includes(want) || s.doc.resources.includes(want))
+  const open = (await index.openActionItems()).filter((s) => !want || s.doc.services.includes(want) || s.doc.resources.includes(want));
+  const visible = await jira.visibleKeysAll(open.map((s) => s.doc.key)); // as the user: only promises they can open
+  const items = open.filter((s) => visible.has(s.doc.key))
     .map(({ doc }): DebtItem => {
       const age = Math.floor((now - new Date(doc.occurredAt).getTime()) / DAY);
       const overdue = doc.dueDate ? Math.floor((now - new Date(`${doc.dueDate}T00:00:00Z`).getTime()) / DAY) : undefined;
