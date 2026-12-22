@@ -51,15 +51,14 @@ const App = () => {
 
   return (
     <Stack space="space.200">
-      <BrandHeader title={`History of this problem (${h.issueKey})`} />
       {n > 1 ? (
-        <SectionMessage appearance="warning" title={`This is the ${ordinal(n)} occurrence${p.pattern?.trend === 'accelerating' ? ', and it is coming back faster' : ''}.`}>
-          <Text>
-            {`First seen ${p.pattern?.firstSeen ?? '—'}; ${p.pattern?.inLast90Days ?? 0} in the last 90 days.`}
-            {p.pattern?.commonError ? ` Shared error: "${p.pattern.commonError}".` : ''}
-          </Text>
-        </SectionMessage>
-      ) : <Text>No earlier occurrence of this problem was found.</Text>}
+        <BrandHeader
+          title={`History of this problem (${h.issueKey}): the ${ordinal(n)} occurrence`}
+          subtitle={`First seen ${p.pattern?.firstSeen ?? '—'}; ${p.pattern?.inLast90Days ?? 0} in the last 90 days.${p.pattern?.commonError ? ` Shared error: "${p.pattern.commonError}".` : ''}`}
+        >
+          {p.pattern?.trend === 'accelerating' ? <Lozenge appearance="moved" isBold>Coming back faster</Lozenge> : null}
+        </BrandHeader>
+      ) : <BrandHeader title={`History of this problem (${h.issueKey})`} subtitle="No earlier occurrence of this problem was found." />}
 
       {rows.length ? (
         <DynamicTable
