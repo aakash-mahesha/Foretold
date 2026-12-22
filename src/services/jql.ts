@@ -15,8 +15,8 @@ import { computeFacts } from './insights';
 import { related } from './related';
 import { readAnalysis } from './triage';
 
-type Fn = 'repeatsOf' | 'openPromises' | 'dejaVu';
-const MODULE_OF: Record<string, Fn> = { 'deja-vu-repeats-of': 'repeatsOf', 'deja-vu-open-promises': 'openPromises', 'deja-vu-deja-vu': 'dejaVu' };
+type Fn = 'repeatsOf' | 'openPromises' | 'foretold';
+const MODULE_OF: Record<string, Fn> = { 'deja-vu-repeats-of': 'repeatsOf', 'deja-vu-open-promises': 'openPromises', 'deja-vu-deja-vu': 'foretold' };
 const REFRESHED = 'jql:refreshed-at';
 const EVERY_MS = 10 * 60_000;
 
@@ -24,7 +24,7 @@ async function evaluate(fn: Fn, c: Clause): Promise<FunctionResult> {
   if (await adminPaused().catch(() => false)) return { error: PAUSED_MESSAGE };
   const a = keyArg(c, fn, fn !== 'openPromises');
   if ('error' in a) return a;
-  if (fn === 'dejaVu') {
+  if (fn === 'foretold') {
     const res = (await readAnalysis(a.key!))?.result ?? (await related({ issueKey: a.key! }, 'app'));
     return fragment(dejaVuKeys(res), c.operator);
   }
@@ -34,14 +34,14 @@ async function evaluate(fn: Fn, c: Clause): Promise<FunctionResult> {
 
 const handlerFor = (fn: Fn) => async (event: any): Promise<FunctionResult> => {
   try { return await evaluate(fn, event?.clause ?? {}); }
-  catch (e: any) { console.error(`deja-vu: JQL ${fn} failed`, e); return { error: `Déjà Vu could not evaluate ${fn}(): ${String(e?.message ?? e)}` }; }
+  catch (e: any) { console.error(`deja-vu: JQL ${fn} failed`, e); return { error: `Foretold could not evaluate ${fn}(): ${String(e?.message ?? e)}` }; }
 };
 
 export const jqlRepeatsOf = handlerFor('repeatsOf');
 export const jqlOpenPromises = handlerFor('openPromises');
-export const jqlDejaVu = handlerFor('dejaVu');
+export const jqlDejaVu = handlerFor('foretold');
 
-/** Recompute the fragments Jira cached for Déjà Vu's functions (after the history changed). Throttled; never throws. */
+/** Recompute the fragments Jira cached for Foretold's functions (after the history changed). Throttled; never throws. */
 export async function refreshJqlFunctions(force = false): Promise<number> {
   try {
     const last = (await kvs.get<number>(REFRESHED)) ?? 0;

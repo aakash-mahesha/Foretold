@@ -5,7 +5,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Déjà Vu
+      title: Foretold
       icon: resource:icons;foretold-small.svg
 
   jira:issueGlance:
@@ -14,7 +14,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Déjà Vu
+      title: Foretold
       label: History
       # Shown only on tickets the background job marked (incidents with repeats or open promises, open promises).
       displayConditions:
@@ -30,13 +30,13 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Déjà Vu
+      title: Foretold
       icon: resource:icons;foretold-small.svg
 
   # Phase 7: is the same trouble coming back, and is the promise debt shrinking? (repeat rate and open promises by month)
   jira:dashboardGadget:
     - key: deja-vu-trend
-      title: "Déjà Vu (Deja Vu): is it getting better?"
+      title: "Foretold: is it getting better?"
       description: Repeat incidents and open postmortem promises, month by month.
       thumbnail: resource:icons;foretold.svg
       resource: gadget
@@ -62,7 +62,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: "Déjà Vu (Deja Vu): history of this problem"
+      title: "Foretold: history of this problem"
       icon: resource:icons;foretold.svg
       description: Earlier occurrences, how each was fixed and how soon it came back, open promises and the decisions involved. Live.
       config: true
@@ -88,34 +88,34 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: "Déjà Vu: before you start"
+      title: "Foretold: before you start"
   jira:backlogAction:
     - key: deja-vu-backlog-check
       resource: plan
       resolver:
         function: resolver
       render: native
-      title: "Déjà Vu: before you start"
+      title: "Foretold: before you start"
 
   # Workflow guardrails (item 6). An admin adds them to a workflow in the workflow editor.
   jira:workflowValidator:
     - key: deja-vu-repeat-needs-followup
-      name: "Déjà Vu (Deja Vu): a repeat needs a follow-up"
+      name: "Foretold: a repeat needs a follow-up"
       description: Resolving an incident that is a repeat of an earlier one requires a linked follow-up (action item, Problem or fix ticket).
       function: guard-validate-fn
   jira:workflowCondition:
     - key: deja-vu-promise-still-needed
-      name: "Déjà Vu (Deja Vu): promise still needed"
+      name: "Foretold: promise still needed"
       description: Hides this transition (for example "Won't do") on a postmortem action item whose problem came back while it was open.
       expression: "issue.properties['deja-vu-guard'] == null || issue.properties['deja-vu-guard'].repeating != true"
   jira:workflowPostFunction:
     - key: deja-vu-resolve-note
-      name: "Déjà Vu (Deja Vu): follow-up note on resolve"
+      name: "Foretold: follow-up note on resolve"
       description: When a repeat incident is resolved, comments the promises still open and the drafted follow-up ticket.
       function: guard-note-fn
 
   # JQL functions (item 4): issue in repeatsOf("OPS-23"), issue in openPromises() / openPromises("OPS-23"),
-  # issue in dejaVu("OPS-23"). Jira applies the searcher's permissions to the result.
+  # issue in foretold("OPS-23"). Jira applies the searcher's permissions to the result.
   jira:jqlFunction:
     - key: deja-vu-repeats-of
       name: repeatsOf
@@ -134,7 +134,7 @@ modules:
       operators: ["in", "not in"]
       function: jql-open-promises-fn
     - key: deja-vu-deja-vu
-      name: dejaVu
+      name: foretold
       arguments:
         - name: issue
           required: true
@@ -145,7 +145,7 @@ modules:
   # Queue clustering by known cause (item 11): a page in a service project's queues sidebar.
   jiraServiceManagement:queuePage:
     - key: deja-vu-queue
-      title: Déjà Vu known causes
+      title: Foretold known causes
       icon: resource:icons;foretold-small.svg
       resource: queue
       resolver:
@@ -156,7 +156,7 @@ modules:
   # Active only where an admin turned it on (admin page), which registers it over the UI modifications REST API.
   jira:uiModifications:
     - key: deja-vu-duplicate-warning
-      title: Déjà Vu duplicate warning
+      title: Foretold duplicate warning
       resource: duplicate
       resolver:
         function: resolver
@@ -168,7 +168,7 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Déjà Vu
+      title: Foretold
       icon: resource:icons;foretold-small.svg
 
   # The same admin page in Confluence (Confluence settings -> Apps). Atlassian keeps the Jira and Confluence installs'
@@ -179,11 +179,11 @@ modules:
       resolver:
         function: resolver
       render: native
-      title: Déjà Vu
+      title: Foretold
 
   rovo:agent:
     - key: deja-vu-agent
-      name: Déjà Vu
+      name: Foretold
       icon: resource:icons;foretold.svg
       description: Explains a problem's history - how often it came back, why earlier fixes did not stick, which decision is involved - and what to do now.
       prompt: resource:agent-prompt;prompt.md
@@ -223,7 +223,7 @@ modules:
 
   rovo:mcp:
     - key: deja-vu-mcp
-      name: Déjà Vu
+      name: Foretold
       tools:
         - get-evidence
         - find-related
@@ -240,12 +240,10 @@ modules:
 
   action:
     - key: dv-find-history
-      # Both spellings: Jira's step search matches the name only, letter for letter, so "deja" would not find "Déjà"
-      # (and most keyboards cannot type the accents). With both, "deja", "déjà", "vu" and "find related" all find it.
-      name: "Déjà Vu (Deja Vu): find related history"
+      name: "Foretold: find related history"
       function: automation-history-fn
       actionVerb: GET
-      description: Deja Vu - look up a work item's history - earlier occurrences of the same problem, how they were fixed, and open postmortem promises - for later rule steps.
+      description: Foretold - look up a work item's history - earlier occurrences of the same problem, how they were fixed, and open postmortem promises - for later rule steps.
       config:
         resource: automation
         render: native
@@ -299,7 +297,7 @@ modules:
       outputContext:
         entityName: history
         outputType: OBJECT
-        outputDomain: dejavu
+        outputDomain: foretold
     - key: get-evidence
       name: Get history evidence
       function: get-evidence-fn

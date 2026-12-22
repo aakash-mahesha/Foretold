@@ -1,11 +1,11 @@
 // Workflow guardrails (item 6). An admin adds these to a workflow in the workflow editor:
 //
-//   validator      "Déjà Vu: repeat needs a follow-up". Resolving an incident that is a repeat needs a linked follow-up
+//   validator      "Foretold: repeat needs a follow-up". Resolving an incident that is a repeat needs a linked follow-up
 //                  (an action item, a Problem, or a fix ticket); the message names the occurrence and what to link.
-//   condition      "Déjà Vu (Deja Vu): promise still needed". Hides a transition (e.g. "Won't do") on an action item whose problem
+//   condition      "Foretold: promise still needed". Hides a transition (e.g. "Won't do") on an action item whose problem
 //                  came back while it was open. A Jira expression reading the issue property `deja-vu-guard`, which the
 //                  app keeps current, so it costs nothing when Jira evaluates it.
-//   post function  "Déjà Vu (Deja Vu): follow-up note on resolve". When a repeat incident is resolved, comments the open promises
+//   post function  "Foretold: follow-up note on resolve". When a repeat incident is resolved, comments the open promises
 //                  and the drafted fix ticket, once per resolution.
 //
 // All three read stored data (the incident's analysis, the guard property): no match runs inside a transition.
@@ -73,7 +73,7 @@ export async function validateResolve(issueKey: string): Promise<{ result: boole
   const open = a.result.debt.filter((d) => d.promised !== false).map((d) => d.key);
   return {
     result: false,
-    errorMessage: `Déjà Vu: ${issueKey} is occurrence ${n} of the same failure. Link a follow-up before resolving it`
+    errorMessage: `Foretold: ${issueKey} is occurrence ${n} of the same failure. Link a follow-up before resolving it`
       + `${open.length ? ` (the open promises ${open.slice(0, 3).join(', ')} count)` : ' (an action item, a Problem, or a fix ticket)'}, so the cause gets fixed and not just this occurrence.`,
   };
 }
@@ -94,7 +94,7 @@ export async function noteOnResolve(issueKey: string): Promise<void> {
     ...(pack.openPromises.length ? [{ heading: 'Promises still open for this problem', lines: pack.openPromises.map((p) => `${p.key} ${p.title}: ${p.owner}, open ${p.openDays} days`) }] : []),
     { heading: `Suggested follow-up (draft): ${draft.title}`, lines: [...draft.steps.slice(0, 5)] },
   ];
-  await jira.comment(issueKey, sectionsToAdf(sections, await jira.baseUrl(), 'Déjà Vu, on resolve: this fixes the occurrence, not yet the cause.'), 'app');
+  await jira.comment(issueKey, sectionsToAdf(sections, await jira.baseUrl(), 'Foretold, on resolve: this fixes the occurrence, not yet the cause.'), 'app');
   await kvs.set(memo, stamp);
   await audit('app', 'resolve-note', issueKey, { occurrence: pack.pattern?.occurrence });
 }

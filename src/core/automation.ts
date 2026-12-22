@@ -1,4 +1,4 @@
-// Jira Automation action "Déjà Vu (Deja Vu): find related history" (item 22): the match result flattened into the plain
+// Jira Automation action "Foretold: find related history" (item 22): the match result flattened into the plain
 // values Automation can hand to later steps as smart values (only string, integer, number and boolean are allowed,
 // so lists are comma-separated keys; and at most 10 outputs per action, forge lint enforces it). Pure, so the eval checks it on the snapshot.
 
@@ -28,9 +28,9 @@ export function historyOutputs(r: RelatedResult): HistoryOutputs {
   const read = r.postmortems[0] ?? r.background[0];
   const parts: string[] = [];
   if (last) {
-    parts.push(`Déjà Vu: this is occurrence ${r.recurrence.count} of the same problem (first seen ${r.recurrence.firstSeen?.slice(0, 10) ?? last.occurredAt.slice(0, 10)}; last time ${last.key}, ${last.occurredAt.slice(0, 10)}${last.resolution ? `, fixed by: ${last.resolution}` : ''}).`);
+    parts.push(`Foretold: this is occurrence ${r.recurrence.count} of the same problem (first seen ${r.recurrence.firstSeen?.slice(0, 10) ?? last.occurredAt.slice(0, 10)}; last time ${last.key}, ${last.occurredAt.slice(0, 10)}${last.resolution ? `, fixed by: ${last.resolution}` : ''}).`);
   } else {
-    parts.push('Déjà Vu: no earlier occurrence of the same problem was found.');
+    parts.push('Foretold: no earlier occurrence of the same problem was found.');
   }
   if (promises.length) parts.push(`${promises.length} follow-up promise(s) from earlier occurrences still open${overdue.length ? `, ${overdue.length} overdue` : ''}: ${list(promises.map((d) => d.key))}.`);
   if (read) parts.push(`Read first: ${read.title} (${read.url}).`);

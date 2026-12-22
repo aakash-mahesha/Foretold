@@ -3,9 +3,9 @@ name: check-history
 description: Check an incident, ticket, page, code change or plan against the team's history - earlier occurrences and how they were fixed, promises still open, decisions to revisit, rules written after outages. Use before triaging, fixing, merging, deploying or planning.
 ---
 
-# Check history with Déjà Vu
+# Check history with Foretold
 
-Use this skill whenever the work in front of the user might have happened before: a new incident or ticket, a postmortem, a design decision, a migration or diff, a deploy, or a sprint plan. Déjà Vu matches deterministically and explains every match; you only phrase the answer.
+Use this skill whenever the work in front of the user might have happened before: a new incident or ticket, a postmortem, a design decision, a migration or diff, a deploy, or a sprint plan. Foretold matches deterministically and explains every match; you only phrase the answer.
 
 ## Which tool
 

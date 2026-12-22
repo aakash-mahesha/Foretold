@@ -74,7 +74,7 @@ const App = () => {
   const setPaused = async (paused: boolean) => {
     setConfirmPause(false);
     const r = await call<{ pause?: Pause; error?: string }>('setPaused', { paused });
-    setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: paused ? 'Déjà Vu is paused. Panels and banners keep showing what is stored; nothing new runs.' : 'Déjà Vu is running again. Events from while it was paused were not processed: run "Index everything" to catch up.' });
+    setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: paused ? 'Foretold is paused. Panels and banners keep showing what is stored; nothing new runs.' : 'Foretold is running again. Events from while it was paused were not processed: run "Index everything" to catch up.' });
     load();
   };
   const setDuplicate = async (enabled: boolean) => {
@@ -91,19 +91,19 @@ const App = () => {
 
   return (
     <Stack space="space.300">
-      <BrandHeader title="Déjà Vu admin" subtitle="What is indexed, what it costs, and every action the app took." />
+      <BrandHeader title="Foretold admin" subtitle="What is indexed, what it costs, and every action the app took." />
       {msg ? <SectionMessage appearance={msg.ok ? 'success' : 'error'}><Text>{msg.text}</Text></SectionMessage> : null}
-      <Note title={inConfluence ? 'This page covers Déjà Vu in Confluence' : 'This page covers Déjà Vu in Jira'}>
+      <Note title={inConfluence ? 'This page covers Foretold in Confluence' : 'This page covers Foretold in Jira'}>
         <Text>{inConfluence
-          ? 'Atlassian keeps each app install\'s data apart, so Confluence has its own copy of the index, settings, pause switch and budget. Everything here applies to the Confluence banners (decisions, runbooks, re-proposals, meeting notes). The Jira copy is managed on the Jira admin page (Jira settings → Apps → Déjà Vu). Both copies refresh themselves every hour.'
-          : 'Atlassian keeps each app install\'s data apart, so Jira has its own copy of the index, settings, pause switch and budget. Everything here applies to Jira (issue panel, badge, queue page, JQL, gadget, automation, Rovo in Jira). The Confluence banners use their own copy, managed in Confluence settings → Apps → Déjà Vu. Both copies refresh themselves every hour.'}</Text>
+          ? 'Atlassian keeps each app install\'s data apart, so Confluence has its own copy of the index, settings, pause switch and budget. Everything here applies to the Confluence banners (decisions, runbooks, re-proposals, meeting notes). The Jira copy is managed on the Jira admin page (Jira settings → Apps → Foretold). Both copies refresh themselves every hour.'
+          : 'Atlassian keeps each app install\'s data apart, so Jira has its own copy of the index, settings, pause switch and budget. Everything here applies to Jira (issue panel, badge, queue page, JQL, gadget, automation, Rovo in Jira). The Confluence banners use their own copy, managed in Confluence settings → Apps → Foretold. Both copies refresh themselves every hour.'}</Text>
       </Note>
 
       {data.cost ? (
         <Stack space="space.100">
           <BrandTitle>Cost and kill switch</BrandTitle>
           {data.cost.pause.paused ? (
-            <Note tone="warning" title={data.cost.pause.reason === 'admin' ? 'Déjà Vu is paused' : "Background work is paused: today's SQL budget is used up"}>
+            <Note tone="warning" title={data.cost.pause.reason === 'admin' ? 'Foretold is paused' : "Background work is paused: today's SQL budget is used up"}>
               <Text>{data.cost.pause.reason === 'admin'
                 ? `Paused by an admin since ${(data.cost.pause.since ?? '').slice(0, 16).replace('T', ' ')} UTC. No events, jobs, AI calls or new analyses run; panels and banners show what is stored.`
                 : `${n(data.cost.pause.writesToday)} SQL writes today, budget ${n(data.cost.pause.budget)}. Events and jobs are skipped until ${(data.cost.pause.until ?? '').slice(0, 16).replace('T', ' ')} UTC; views keep working. Raise "sqlDailyWriteBudget" below to continue sooner, and check why so much was written.`}</Text>
@@ -112,14 +112,14 @@ const App = () => {
           <Text>{`Today: ${usageLine(data.cost.today)}.`}</Text>
           {data.cost.month ? <Text>{`This month (${data.cost.month.day}): ${usageLine(data.cost.month)}.`}</Text> : null}
           <Text>{`AI this month: ${data.llm?.usage?.calls ?? 0} of ${data.llm?.cap ?? 0} calls${data.llm?.enabled === false ? ' (AI switched off)' : ''}.`}</Text>
-          <Text size="small">{`Counted by Déjà Vu itself (Forge does not show an app its bill), so treat these as estimates. Daily SQL write budget: ${data.cost.pause.budget ? n(data.cost.pause.budget) : 'no limit'} ("sqlDailyWriteBudget" in the settings; 0 = no limit): when today's writes reach it, background work stops until midnight UTC by itself.`}</Text>
+          <Text size="small">{`Counted by Foretold itself (Forge does not show an app its bill), so treat these as estimates. Daily SQL write budget: ${data.cost.pause.budget ? n(data.cost.pause.budget) : 'no limit'} ("sqlDailyWriteBudget" in the settings; 0 = no limit): when today's writes reach it, background work stops until midnight UTC by itself.`}</Text>
           {data.cost.days.length > 1 ? data.cost.days.map((d) => <Text key={d.day} size="small">{`${d.day}: SQL ${n(d.sqlWrites)} writes, ${n(d.sqlReads)} reads, ${n(d.events)} events, ${n(d.jobs)} jobs`}</Text>) : null}
           <Inline space="space.100">
             {data.cost.pause.paused && data.cost.pause.reason === 'admin'
-              ? <Button onClick={() => setPaused(false)}>Resume Déjà Vu</Button>
+              ? <Button onClick={() => setPaused(false)}>Resume Foretold</Button>
               : confirmPause
                 ? <><Button appearance="warning" onClick={() => setPaused(true)}>Yes, pause everything</Button><Button appearance="subtle" onClick={() => setConfirmPause(false)}>Cancel</Button></>
-                : <Button onClick={() => setConfirmPause(true)}>Pause Déjà Vu</Button>}
+                : <Button onClick={() => setConfirmPause(true)}>Pause Foretold</Button>}
           </Inline>
           {confirmPause ? <Text size="small">Pausing stops all background work, every AI call, the create-screen warning and new analyses, at once and for everyone. Nothing stored is deleted. Events that happen while paused are not processed later; run "Index everything" after resuming.</Text> : null}
         </Stack>
@@ -172,7 +172,7 @@ const App = () => {
       {inConfluence ? null : <Stack space="space.100">
         <BrandTitle>Duplicate warning on the create screen</BrandTitle>
         <Text>{data.duplicateWarning ? `On for ${data.duplicateWarning.projects.join(', ')} (${data.duplicateWarning.contexts} issue types), since ${data.duplicateWarning.at.slice(0, 10)}.` : 'Off.'}</Text>
-        <Text size="small">When someone leaves the Summary or Description field in the Create dialog, Déjà Vu checks the history and writes one line under Summary if the issue looks like an earlier one ("this may be a repeat of OPS-23 …", or "possibly already tracked as FERN-24 …"). It only names issues that person can open, never changes a field, and uses no AI. It applies to the projects in "jiraProjects". This feature is why the app asks for the Jira permissions "manage:jira-configuration" and "manage:jira-project": Jira requires them for any app that adds to the Create dialog. Déjà Vu uses them only to turn this warning on and off.</Text>
+        <Text size="small">When someone leaves the Summary or Description field in the Create dialog, Foretold checks the history and writes one line under Summary if the issue looks like an earlier one ("this may be a repeat of OPS-23 …", or "possibly already tracked as FERN-24 …"). It only names issues that person can open, never changes a field, and uses no AI. It applies to the projects in "jiraProjects". This feature is why the app asks for the Jira permissions "manage:jira-configuration" and "manage:jira-project": Jira requires them for any app that adds to the Create dialog. Foretold uses them only to turn this warning on and off.</Text>
         <Inline space="space.100">
           <Button onClick={() => setDuplicate(true)}>{data.duplicateWarning ? 'Update projects' : 'Turn on'}</Button>
           {data.duplicateWarning ? <Button appearance="subtle" onClick={() => setDuplicate(false)}>Turn off</Button> : null}

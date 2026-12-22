@@ -1,4 +1,4 @@
-// Triage board (Jira global page "Déjà Vu triage"): every triage case the viewer can open, its state,
+// Triage board (Jira global page "Foretold triage"): every triage case the viewer can open, its state,
 // who was asked, who answered, and an estimate of the meeting time saved (with its assumption shown).
 
 import React, { useEffect, useState } from 'react';
@@ -39,7 +39,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
-/** The triage board, as a component (rendered in the Déjà Vu global page's Triage tab). */
+/** The triage board, as a component (rendered in the Foretold global page's Triage tab). */
 export const TriageBoard = () => {
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +73,7 @@ export const TriageBoard = () => {
         <Stat label="Done" value={board.counts.done} />
         <Stat label="Estimated meeting hours saved" value={board.hoursSaved} />
       </Inline>
-      <Text size="small" color="color.text.subtlest">{`Estimate: ${board.settled} case${board.settled === 1 ? '' : 's'} settled without a meeting × ${board.minutesPerCase} minutes each (an assumption; an admin can change "triageMinutesPerCase" in Déjà Vu settings).${board.hidden ? ` ${board.hidden} case(s) on issues you cannot open are not shown.` : ''}`}</Text>
+      <Text size="small" color="color.text.subtlest">{`Estimate: ${board.settled} case${board.settled === 1 ? '' : 's'} settled without a meeting × ${board.minutesPerCase} minutes each (an assumption; an admin can change "triageMinutesPerCase" in Foretold settings).${board.hidden ? ` ${board.hidden} case(s) on issues you cannot open are not shown.` : ''}`}</Text>
 
       {rows.length ? (
         <DynamicTable
@@ -86,7 +86,7 @@ export const TriageBoard = () => {
           rowsPerPage={25}
         />
       ) : <Note title="No triage cases yet"><Text>A case opens when a new or changed issue looks like earlier history.</Text></Note>}
-      <Text size="small"><Strong>Tip:</Strong> ask the Déjà Vu agent in Rovo "what's in triage today?" or "who should take OPS-53?".</Text>
+      <Text size="small"><Strong>Tip:</Strong> ask the Foretold agent in Rovo "what's in triage today?" or "who should take OPS-53?".</Text>
     </Stack>
   );
 };

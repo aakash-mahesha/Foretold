@@ -497,7 +497,7 @@ const fr = (k: string[], op?: string) => JSON.stringify(fragment(k, op));
 const jqlRulesOk = fr(['OPS-2', 'OPS-1', 'OPS-1']) === '{"jql":"issuekey in (OPS-1, OPS-2)"}' && fr(['OPS-1'], 'not in') === '{"jql":"issuekey not in (OPS-1)"}'
   && fr([]) === '{"jql":"issuekey IS EMPTY"}' && fr([], 'NOT IN') === '{"jql":"issuekey IS NOT EMPTY"}' && 'error' in fragment(['OPS-1'], '=')
   && fr(['x); delete', 'OPS-3']) === '{"jql":"issuekey in (OPS-3)"}' && (fragment(Array.from({ length: 1500 }, (_, n) => `OPS-${n + 1}`)) as any).jql.split(',').length === 1000
-  && 'error' in keyArg({ arguments: [] }, 'repeatsOf', true) && 'error' in keyArg({ arguments: ['OPS 1'] }, 'repeatsOf', true) && (keyArg({ arguments: [' ops-23 '] }, 'dejaVu', true) as any).key === 'OPS-23';
+  && 'error' in keyArg({ arguments: [] }, 'repeatsOf', true) && 'error' in keyArg({ arguments: ['OPS 1'] }, 'repeatsOf', true) && (keyArg({ arguments: [' ops-23 '] }, 'foretold', true) as any).key === 'OPS-23';
 if (jq.rows.length || !jqlRulesOk || VERBOSE) console.log(`JQL functions: repeatsOf tp ${jq.rTp} fp ${jq.rFp} fn ${jq.rFn}; openPromises tp ${jq.pTp} fp ${jq.pFp} fn ${jq.pFn}; rules ${jqlRulesOk ? 'ok' : 'BROKEN'}\n  ${jq.rows.join('\n  ')}`);
 
 const summary: Record<string, number> = {

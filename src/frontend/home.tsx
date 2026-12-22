@@ -1,4 +1,4 @@
-// Jira global page "Déjà Vu" (Jira shows the title from the manifest, so the page has no heading of its own) (Jira allows one global page per app): Insights for every role, and the triage board.
+// Jira global page "Foretold" (Jira shows the title from the manifest, so the page has no heading of its own) (Jira allows one global page per app): Insights for every role, and the triage board.
 
 import React from 'react';
 import ForgeReconciler, { Stack, Tab, TabList, TabPanel, Tabs } from '@forge/react';

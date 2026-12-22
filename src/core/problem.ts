@@ -1,7 +1,7 @@
-// JSM problem management (item 9): when the same incident has happened N times, Déjà Vu proposes a Problem record
+// JSM problem management (item 9): when the same incident has happened N times, Foretold proposes a Problem record
 // with the incidents linked, the earlier fixes and workarounds, what the postmortems found, the promises still open
 // and the decisions involved. A person approves it (one click in the panel, or a confirmed Rovo action).
-// If a Problem already covers the cluster, Déjà Vu offers to link the new incident to it instead.
+// If a Problem already covers the cluster, Foretold offers to link the new incident to it instead.
 //
 // Also the post-incident review pre-fill (item 12): the same evidence written as a comment on a new review.
 //
@@ -100,7 +100,7 @@ export function problemDraft(pack: EvidencePack): ProblemDraft {
     sections.push({ heading: 'Promises still open', lines: pack.openPromises.map((x) => `${x.key} ${x.title}: ${x.owner}, open ${x.openDays} days${x.overdueDays ? `, ${x.overdueDays} overdue` : ''}${x.openDuringRepeat ? '; the problem came back while it was open' : ''}`) });
   }
   if (pack.decisions.length) sections.push({ heading: 'Decisions involved', lines: pack.decisions.slice(0, 3).map((d) => d.title) });
-  sections.push({ heading: 'Proposed by Déjà Vu', lines: ['Built from the linked incidents and their postmortems. An agent reviewed and approved it.'] });
+  sections.push({ heading: 'Proposed by Foretold', lines: ['Built from the linked incidents and their postmortems. An agent reviewed and approved it.'] });
   return {
     summary: problemSummary(pack),
     sections,

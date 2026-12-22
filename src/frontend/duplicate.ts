@@ -7,11 +7,11 @@ import { uiModificationsApi } from '@forge/jira-bridge';
 import { view } from '@forge/bridge';
 import { call } from './call';
 
-let original: string | undefined; // the Summary help text before Déjà Vu changed it
+let original: string | undefined; // the Summary help text before Foretold changed it
 let lastAsked = '';
 
-// Browser-console lines (prefix "Déjà Vu duplicate warning") show how far it got: loaded, field change seen, answer.
-const log = (...a: unknown[]) => console.info('Déjà Vu duplicate warning:', ...a);
+// Browser-console lines (prefix "Foretold duplicate warning") show how far it got: loaded, field change seen, answer.
+const log = (...a: unknown[]) => console.info('Foretold duplicate warning:', ...a);
 
 uiModificationsApi.onInit(({ api }) => {
   original = api.getFieldById('summary')?.getDescription() ?? '';
