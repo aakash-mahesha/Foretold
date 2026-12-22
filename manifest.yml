@@ -77,6 +77,9 @@ modules:
         function: resolver
       render: native
       title: Known issues
+      # Portal customers are unlicensed users: without this they never see the published known issues.
+      unlicensedAccess:
+        - customer
 
   # Sprint and backlog memory (item 5): "before you start" from a sprint's or the backlog's menu.
   jira:sprintAction:
@@ -648,6 +651,12 @@ permissions:
     - read:space:confluence
     - search:confluence
     - storage:app
+    # Teamwork Graph (Preview), read as the viewer: pull requests linked to an open promise (did the fix stall?) and
+    # the promise owner's team. A missing scope makes the graph answer empty, never an error.
+    - read:graph:issue:jira
+    - read:graph:pull-request:external
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
 
 app:
   rovo:

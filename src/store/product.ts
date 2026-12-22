@@ -10,6 +10,12 @@
 export type Product = 'jira' | 'confluence';
 
 let current: Product | undefined;
+let cloud: string | undefined;
+
+/** The site's cloud id from an install context ("ari:cloud:jira::site/<cloudId>"). */
+export function cloudIdOf(v: unknown): string | undefined {
+  return typeof v === 'string' ? /::site\/([0-9a-f-]{36})$/i.exec(v)?.[1] : undefined;
+}
 
 function fromInstallContext(v: unknown): Product | undefined {
   if (typeof v !== 'string') return undefined;
@@ -18,9 +24,16 @@ function fromInstallContext(v: unknown): Product | undefined {
   return undefined;
 }
 
+/** The cloud id of this run's site (Teamwork Graph ids need it), when known. */
+export const currentCloudId = (): string | undefined => cloud;
+
 /** Called at the start of every run (src/index.ts) with the function's arguments. */
 export function noteProduct(args: any[]): void {
   current = undefined;
+  cloud = undefined;
+  for (const a of args) {
+    cloud ??= cloudIdOf(a?.installContext) ?? cloudIdOf(a?.context?.installContext) ?? (typeof a?.context?.cloudId === 'string' ? a.context.cloudId : undefined);
+  }
   for (const a of args) {
     const p = fromInstallContext(a?.installContext) ?? fromInstallContext(a?.context?.installContext);
     if (p) { current = p; return; }

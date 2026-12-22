@@ -9,6 +9,7 @@ import { buildEvidence } from '../core/evidence';
 import type { EvidencePack } from '../core/evidence';
 import type { DecisionHealth } from '../core/revisit';
 import { SqlIndex } from '../store/sql';
+import { jira } from '../ingest/clients';
 import { mapPage } from '../ingest/indexer';
 import { analysisForViewer } from './triage';
 import { decisionForViewer } from './decisions';
@@ -36,6 +37,7 @@ export async function problemHistory(opts: { issueKey?: string; pageId?: string 
   const given = opts.issueKey?.trim().toUpperCase();
   const key = given && ISSUE_KEY.test(given) ? given : opts.pageId ? await incidentOfPage(opts.pageId) : undefined;
   if (!key) return { none: 'This page does not name an incident yet. Link the incident in the page, or set its key in the macro settings.' };
+  if (!(await jira.visibleKeys([key])).has(key)) return { none: `You cannot open ${key}, so Déjà Vu shows nothing about it.` };
   const { visible, hidden } = await analysisForViewer(key);
   const pack = buildEvidence(visible);
   pack.fixDidNotStick = await fixDidNotStick(visible).catch(() => []);

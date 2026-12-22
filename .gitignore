@@ -8,6 +8,7 @@ dist/
 
 # Site-specific or generated data (never commit: contains site ids and fetched content)
 seed/.state.json
+seed/.bitbucket-state.json
 eval/.cache.json
 eval/results.json
 

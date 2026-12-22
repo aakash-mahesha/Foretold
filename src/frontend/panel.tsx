@@ -13,6 +13,8 @@ import type { Expert, ExpertResponse, FixDraft, TriageBrief, TriageCase } from '
 import type { ProblemProposal } from '../core/problem';
 import type { ApprovalView } from '../services/approval';
 import type { ChangeRisk, RiskRef } from '../core/changerisk';
+import type { FixTrail } from '../core/graph';
+import { teamLine } from '../core/graph';
 import { debtSummary, docPurpose, matchLabel, occurrenceRows, occurrencesSummary, promisedAfter, readableReasons, relatedSummary } from '../core/explain';
 import { BrandHeader, BrandTitle, Note, brandLook } from './theme';
 
@@ -416,6 +418,34 @@ function PortalToggle() {
 }
 
 /** How soon the problem came back after each occurrence: a falling line means it returns faster. */
+/** Teamwork Graph: where the promised fix really stands (linked pull requests) and who owns it. */
+const TRAIL_LOZENGE: Record<FixTrail['state'], { text: string; appearance: 'removed' | 'success' | 'inprogress' | 'default' }> = {
+  stalled: { text: 'fix stalled', appearance: 'removed' },
+  declined: { text: 'fix dropped', appearance: 'removed' },
+  'merged-not-closed': { text: 'code shipped, promise open', appearance: 'success' },
+  'in-review': { text: 'fix in review', appearance: 'inprogress' },
+  'no-code': { text: 'no code yet', appearance: 'default' },
+};
+function FixTrailLine({ t }: { t: FixTrail }) {
+  const l = TRAIL_LOZENGE[t.state];
+  const team = teamLine(t.team);
+  return (
+    <Stack space="space.050">
+      <Inline space="space.100" alignBlock="center" shouldWrap>
+        <Lozenge appearance={l.appearance}>{l.text}</Lozenge>
+        <Text size="small">{t.line}</Text>
+      </Inline>
+      {t.prs.length ? (
+        <Inline space="space.100" shouldWrap>
+          {t.prs.slice(0, 3).map((p, i) => (p.url ? <Link key={i} href={p.url} openNewTab>{`${p.id ? `#${p.id.replace(/^#/, '')} ` : ''}${short(p.title, 50)} (${p.status.toLowerCase()})`}</Link> : <Text key={i} size="small">{`${short(p.title, 50)} (${p.status.toLowerCase()})`}</Text>))}
+        </Inline>
+      ) : null}
+      {team ? <Text size="small" color="color.text.subtle">{team}</Text> : null}
+      <Text size="small" color="color.text.subtlest">From Teamwork Graph</Text>
+    </Stack>
+  );
+}
+
 function ComebackChart({ res }: { res: RelatedResult }) {
   const all = [...res.recurrence.items.map((h) => ({ key: h.key, at: h.occurredAt })), { key: res.query.key, at: res.query.occurredAt }]
     .sort((a, b) => a.at.localeCompare(b.at));
@@ -448,6 +478,14 @@ const App = () => {
       .catch((e) => setError(String(e)));
   };
   useEffect(load, []);
+  const [trails, setTrails] = useState<Record<string, FixTrail>>({});
+  useEffect(() => {
+    const keys = (res?.debt ?? []).filter((d) => d.promised !== false).map((d) => d.key);
+    if (!keys.length) return;
+    call<{ trails?: FixTrail[] }>('getFixTrails', { keys })
+      .then((r) => setTrails(Object.fromEntries((r.trails ?? []).map((t) => [t.key, t]))))
+      .catch(() => undefined);
+  }, [res]);
 
   if (waiting === 'indexing') return <Note title="Déjà Vu is indexing this site"><Text>The first index of your history is being built in the background. Reopen this issue in a minute or two.</Text></Note>;
   if (waiting === 'unconfigured') return <Note title="Déjà Vu is not set up yet"><Text>A Jira admin can choose what to index under Apps → Déjà Vu (or click "Use demo settings" there).</Text></Note>;
@@ -530,6 +568,7 @@ const App = () => {
                   <Text size="small" color="color.text.subtle">{`${d.assignee?.name ?? 'Unassigned'}${promisedAfter(d.via) ? ` · promised after ${promisedAfter(d.via)}` : ''}`}</Text>
                   <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => setConfirm(d)}>Escalate</Button>
                 </Inline>
+                {trails[d.key] ? <FixTrailLine t={trails[d.key]} /> : null}
                 {why ? <Why hit={d} /> : null}
               </Stack>
             </Box>
