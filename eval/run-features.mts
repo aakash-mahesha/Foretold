@@ -32,6 +32,8 @@ import { hintFrom, queryFor } from '../src/core/duplicate';
 import { queueClusters } from '../src/core/queue';
 import { HISTORY_OUTPUT_NAMES, historyOutputs } from '../src/core/automation';
 import { fragment, keyArg, openPromiseKeys, repeatsOfKeys } from '../src/core/jql';
+import { handoffAdf, handoffSections, mergeDescription, HANDOFF_TITLE } from '../src/core/handoff';
+import { withoutHandoff } from '../src/core/handoff-marker';
 import { fixesOf, harmsFrom, headline as runbookHeadline, namesUsed, renamesIn, shownFixes, staleNames } from '../src/core/runbook';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -500,6 +502,45 @@ const jqlRulesOk = fr(['OPS-2', 'OPS-1', 'OPS-1']) === '{"jql":"issuekey in (OPS
   && 'error' in keyArg({ arguments: [] }, 'repeatsOf', true) && 'error' in keyArg({ arguments: ['OPS 1'] }, 'repeatsOf', true) && (keyArg({ arguments: [' ops-23 '] }, 'foretold', true) as any).key === 'OPS-23';
 if (jq.rows.length || !jqlRulesOk || VERBOSE) console.log(`JQL functions: repeatsOf tp ${jq.rTp} fp ${jq.rFp} fn ${jq.rFn}; openPromises tp ${jq.pTp} fp ${jq.pFp} fn ${jq.pFn}; rules ${jqlRulesOk ? 'ok' : 'BROKEN'}\n  ${jq.rows.join('\n  ')}`);
 
+// ---------- item 7: hand-off to the Jira Coding Agent (the history block in a fix ticket's description) ----------
+// Pure checks: the block's sections, replacing (never duplicating) an earlier block, keeping the team's own text, and the
+// indexer leaving the block out (else FERN-24 would match every incident it summarises).
+const hoInput = {
+  ticket: { key: 'FERN-24', title: 'Introduce PgBouncer in transaction mode in front of pg-main' },
+  incidents: [
+    { key: 'OPS-14', title: 'Checkout API returning 503', date: '2026-03-06', howFixed: 'Restarted checkout-api pods as a stop-gap; real fix is still open', cameBackAfterDays: 63 },
+    { key: 'OPS-23', title: 'Orders failing at payment step', date: '2026-05-08', howFixed: 'Scaled checkout-api back from 12 to 8 pods', cameBackAfterDays: 74 },
+    { key: 'OPS-51', title: 'Checkout stuck on Placing your order', date: '2026-12-01' },
+  ],
+  rules: [{ text: 'Never raise checkout-api above 8 pods without PgBouncer', page: 'ADR-003' }],
+  limits: [{ decision: 'ADR-003 Application-level Postgres connection pooling', condition: 'Revisit when checkout-api needs more than 8 pods', met: true, evidence: 'OPS-23 (2026-05-08): "Scaled checkout-api back from 12 to 8 pods"', nextStep: 'introduce PgBouncer (option 2) before raising pod counts' }],
+  commonError: 'FATAL: sorry, too many clients already',
+  today: '2026-12-22',
+};
+const ho = { ok: 0, total: 0, fails: [] as string[] };
+const hoCheck = (name: string, cond: boolean) => { ho.total++; if (cond) ho.ok++; else ho.fails.push(name); };
+const hoSecs = handoffSections(hoInput);
+const hoHeads = hoSecs.map((x) => x.heading);
+hoCheck('history section counts all incidents', hoHeads[0] === 'What failed before (3 times)' && hoSecs[0].lines.filter((l) => /^OPS-/.test(l)).length === 3);
+hoCheck('stop-gap named, not repeated as a fix', hoHeads.includes('Do not repeat these: they only relieved the symptom') && /stop-gap: /.test(hoSecs[0].lines.join('\n')));
+hoCheck('decision limit and its next step', hoSecs.some((x) => x.lines.some((l) => /more than 8 pods \(already reached: OPS-23/.test(l))) && hoSecs.some((x) => x.lines.some((l) => /says to do then: introduce PgBouncer/.test(l))));
+hoCheck('rule kept', hoSecs.some((x) => x.heading === 'Rules the fix must keep' && x.lines[0].includes('PgBouncer')));
+hoCheck('no history -> no sections', handoffSections({ ...hoInput, incidents: [], rules: [], limits: [], commonError: undefined }).length === 0);
+const hoTeam = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Team notes: use transaction pooling.' }] }] };
+const hoOnce = mergeDescription(hoTeam, handoffAdf(hoInput, 'https://example.atlassian.net'));
+const hoTwice = mergeDescription(hoOnce, handoffAdf({ ...hoInput, today: '2026-12-23' }, 'https://example.atlassian.net'));
+const hoTitles = (d: any) => d.content.filter((n: any) => n.type === 'heading' && n.content?.[0]?.text === HANDOFF_TITLE).length;
+const hoText = (n: any): string => (n?.text ?? '') + (n?.content ?? []).map(hoText).join(' ');
+hoCheck('first write appends after the team text', hoOnce.content[0].content[0].text.startsWith('Team notes') && hoTitles(hoOnce) === 1);
+hoCheck('second write replaces, never duplicates', hoTitles(hoTwice) === 1 && hoText(hoTwice).includes('2026-12-23') && !hoText(hoTwice).includes('written 2026-12-22') && hoTwice.content.length === hoOnce.content.length);
+hoCheck('empty description gets the block', hoTitles(mergeDescription(null, handoffAdf(hoInput, 'https://x'))) === 1);
+hoCheck('issue keys become links', JSON.stringify(hoOnce).includes('"href":"https://example.atlassian.net/browse/OPS-23"'));
+const hoStripped = withoutHandoff(hoTwice);
+hoCheck('indexer drops the block, keeps the hoTeam text', hoText(hoStripped).includes('Team notes') && !hoText(hoStripped).includes('OPS-14') && !hoText(hoStripped).includes(HANDOFF_TITLE));
+const hoMapped = mapJiraIssue({ key: 'FERN-24', fields: { summary: hoInput.ticket.title, description: hoTwice, issuetype: { name: 'Task' }, status: { statusCategory: { key: 'new' } }, created: '2026-03-10T00:00:00.000Z' } }, 'https://x', cfg);
+hoCheck('indexed text of the ticket has no incident hoTitles', !JSON.stringify(hoMapped.content).includes('Placing your order'));
+if (ho.fails.length) console.log(`hand-off checks failing: ${ho.fails.join('; ')}`);
+
 const summary: Record<string, number> = {
   insightsYearlyPattern: yearlyOk ? 1 : 0,
   insightsTopProblem: topOk ? 1 : 0,
@@ -566,6 +607,7 @@ const summary: Record<string, number> = {
   decisionForbiddenIncidents: dec.forbidden,
   decisionRevisitedOk: +(dec.revisitRight / Math.max(dec.revisitTotal, 1)).toFixed(3), // a "Revisited: <date>" line clears / narrows the banner
   decisionRevisitedCases: dec.revisitTotal,
+  handoffChecksOk: +(ho.ok / Math.max(ho.total, 1)).toFixed(3), // item 7: hand-off block built, replaced not duplicated, left out of the index
 };
 
 if (chgRows.length) { console.log('change checks'); for (const r of chgRows) console.log(`  ${r}`); }
