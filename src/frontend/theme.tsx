@@ -7,7 +7,7 @@
 // information messages. Links and chart colours are drawn by Atlassian and stay as they are.
 
 import React from 'react';
-import { Box, Heading, Inline, Stack, Text, xcss } from '@forge/react';
+import { Box, Heading, Inline, Lozenge, Stack, Text, xcss } from '@forge/react';
 
 /** Lozenge appearances in the Foretold palette. Use these names instead of the blue legacy ones. */
 export const look = {
@@ -33,10 +33,14 @@ export function brandLook(a?: string): Look {
 }
 
 const strip = xcss({ backgroundColor: 'color.background.accent.green.bolder', borderRadius: 'radius.large', paddingBlock: 'space.150', paddingInline: 'space.200' });
-const note = xcss({
-  backgroundColor: 'color.background.accent.lime.subtlest', borderRadius: 'radius.medium', padding: 'space.150',
-  borderLeftWidth: 'border.width.selected', borderLeftStyle: 'solid', borderLeftColor: 'color.border.accent.lime',
-});
+const noteEdge = { borderLeftWidth: 'border.width.selected', borderLeftStyle: 'solid', borderRadius: 'radius.medium', padding: 'space.150' } as const;
+const notes = {
+  info: xcss({ ...noteEdge, backgroundColor: 'color.background.accent.lime.subtlest', borderLeftColor: 'color.border.accent.lime' }),
+  warning: xcss({ ...noteEdge, backgroundColor: 'color.background.accent.orange.subtlest', borderLeftColor: 'color.border.accent.orange' }),
+  danger: xcss({ ...noteEdge, backgroundColor: 'color.background.accent.red.subtlest', borderLeftColor: 'color.border.accent.red' }),
+};
+const card = xcss({ borderColor: 'color.border.accent.green', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'radius.large' });
+const cardBody = xcss({ padding: 'space.200' });
 /** A number tile (KPIs, counts): pale lime with a lime top edge. */
 export const tileXcss = xcss({
   backgroundColor: 'color.background.accent.lime.subtlest', borderRadius: 'radius.medium', padding: 'space.200', minWidth: '180px',
@@ -62,14 +66,34 @@ export function BrandHeader({ title, subtitle, children }: { title: string; subt
   );
 }
 
-/** A Foretold note (pale lime, lime edge): for information that used to be a blue SectionMessage. */
-export function Note({ title, children }: { title?: string; children?: React.ReactNode }) {
+export type Tone = 'info' | 'warning' | 'danger';
+
+/** A Foretold note: pale lime with a lime edge (info), or orange/red for warnings, never blue. */
+export function Note({ title, tone = 'info', children }: { title?: string; tone?: Tone; children?: React.ReactNode }) {
   return (
-    <Box xcss={note}>
+    <Box xcss={notes[tone]}>
       <Stack space="space.050">
         {title ? <Text weight="bold">{title}</Text> : null}
         {children}
       </Stack>
+    </Box>
+  );
+}
+
+/**
+ * A Foretold card: the dark-green headline strip on top (with a status chip and an optional action on the right),
+ * the content under it, inside a thin green frame. Used for the banners and risk cards that used to be yellow boxes.
+ */
+export function BrandCard({ title, tone = 'info', badge, action, children }: {
+  title: string; tone?: Tone; badge?: string; action?: React.ReactNode; children?: React.ReactNode;
+}) {
+  const chip = tone === 'warning' ? <Lozenge appearance="moved" isBold>{badge ?? 'Needs attention'}</Lozenge>
+    : tone === 'danger' ? <Lozenge appearance="removed" isBold>{badge ?? 'Act now'}</Lozenge>
+      : badge ? <Lozenge appearance="accent-lime" isBold>{badge}</Lozenge> : null;
+  return (
+    <Box xcss={card}>
+      <BrandHeader title={title}>{chip}{action}</BrandHeader>
+      {children ? <Box xcss={cardBody}>{children}</Box> : null}
     </Box>
   );
 }
