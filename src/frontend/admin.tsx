@@ -103,11 +103,11 @@ const App = () => {
         <Stack space="space.100">
           <BrandTitle>Cost and kill switch</BrandTitle>
           {data.cost.pause.paused ? (
-            <SectionMessage appearance="warning" title={data.cost.pause.reason === 'admin' ? 'Déjà Vu is paused' : "Background work is paused: today's SQL budget is used up"}>
+            <Note tone="warning" title={data.cost.pause.reason === 'admin' ? 'Déjà Vu is paused' : "Background work is paused: today's SQL budget is used up"}>
               <Text>{data.cost.pause.reason === 'admin'
                 ? `Paused by an admin since ${(data.cost.pause.since ?? '').slice(0, 16).replace('T', ' ')} UTC. No events, jobs, AI calls or new analyses run; panels and banners show what is stored.`
                 : `${n(data.cost.pause.writesToday)} SQL writes today, budget ${n(data.cost.pause.budget)}. Events and jobs are skipped until ${(data.cost.pause.until ?? '').slice(0, 16).replace('T', ' ')} UTC; views keep working. Raise "sqlDailyWriteBudget" below to continue sooner, and check why so much was written.`}</Text>
-            </SectionMessage>
+            </Note>
           ) : null}
           <Text>{`Today: ${usageLine(data.cost.today)}.`}</Text>
           {data.cost.month ? <Text>{`This month (${data.cost.month.day}): ${usageLine(data.cost.month)}.`}</Text> : null}

@@ -10,7 +10,7 @@ import { call } from './call';
 import { KeyLinks, siteOf } from './refs';
 import type { Insights, ProblemSummary } from '../core/insights';
 import type { Rule } from '../core/change';
-import { BrandHeader, brandLook, BrandTitle, tileXcss } from './theme';
+import { BrandHeader, brandLook, BrandTitle, Note, tileXcss } from './theme';
 
 type Data = Insights & { triage?: { settled: number; hoursSaved: number; waiting: number }; known: number; rules: Rule[] };
 
@@ -96,12 +96,12 @@ export const InsightsView = () => {
               {d.triage ? <Kpi value={d.triage.hoursSaved} label="meeting hours saved (estimate)" note={`${d.triage.settled} triage cases settled without a meeting`} /> : null}
             </Inline>
             {top ? (
-              <SectionMessage appearance="warning" title="The biggest repeat">
+              <Note tone="warning" title="The biggest repeat">
                 <Stack space="space.100">
                   <Text>{`"${top.title}" has happened ${top.count} times since ${top.first}${top.trend === 'faster' ? ' and is coming back faster' : ''}. ${top.openPromises.length ? `The ${top.openPromises.length === 1 ? 'fix' : `${top.openPromises.length} fixes`} promised for it ${top.openPromises.length === 1 ? 'is' : 'are'} still open:` : 'No promised fix is open for it.'}`}</Text>
                   {top.openPromises.length ? <KeyLinks keys={top.openPromises} site={siteOf(top.url)} /> : null}
                 </Stack>
-              </SectionMessage>
+              </Note>
             ) : null}
             <StackBarChart data={d.byMonth} xAccessor="month" yAccessor="incidents" colorAccessor="kind" title="Incidents per month: first time vs repeat" height={300} hideMenu />
             <Problems items={d.problems} cols={['trend', 'impact', 'promises']} />
