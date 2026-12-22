@@ -299,7 +299,7 @@ function HandoffCard() {
     setBusy(true); setConfirm(null);
     const r = await call<{ ok?: boolean; assigned?: boolean; agent?: string; error?: string }>('applyHandoff', { assign });
     setBusy(false);
-    setDone(r.error ? { kind: 'error', text: r.error } : { kind: 'success', text: `The history is in ${v.key}'s description${r.assigned ? `, and ${v.key} is assigned to ${r.agent}` : ''}. Reload the issue to see it.` });
+    setDone(r.error ? { kind: 'error', text: r.error } : { kind: 'success', text: `The history is in ${v.key}'s description${r.assigned ? `, and ${v.key} is assigned to ${r.agent}. Next: reload the issue, open Agent sessions and start ${r.agent} on your repository` : '. Reload the issue to see it'}.` });
   };
   return (
     <Section title="Hand off with the history">
@@ -326,7 +326,7 @@ function HandoffCard() {
           <Modal onClose={() => setConfirm(null)}>
             <ModalHeader><ModalTitle>{confirm === 'assign' ? `Hand ${v.key} to ${agent}?` : `Write the history into ${v.key}?`}</ModalTitle></ModalHeader>
             <ModalBody>
-              <Text>{`Foretold will add a section "History for whoever fixes this" at the end of ${v.key}'s description, as you (an earlier Foretold section is replaced; the rest of the description stays).${confirm === 'assign' ? ` Then it assigns ${v.key} to ${agent}${v.assignee ? `, instead of ${v.assignee}` : ''}, which starts working from the description.` : ''}`}</Text>
+              <Text>{`Foretold will add a section "History for whoever fixes this" at the end of ${v.key}'s description, as you (an earlier Foretold section is replaced; the rest of the description stays).${confirm === 'assign' ? ` Then it assigns ${v.key} to ${agent}${v.assignee ? `, instead of ${v.assignee}` : ''}. To start it, open Agent sessions on the ticket and start ${agent} on your repository: it works from this description.` : ''}`}</Text>
             </ModalBody>
             <ModalFooter>
               <Button appearance="subtle" onClick={() => setConfirm(null)}>Cancel</Button>
