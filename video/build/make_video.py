@@ -4,7 +4,7 @@ Build the Foretold demo video from video/SCRIPT.md.
 
     python3 video/build/make_video.py            # rough cut: slates for live shots + guide voice + captions
     python3 video/build/make_video.py --silent   # same, without the guide voice (for recording your voice over it)
-    python3 video/build/make_video.py --final    # the upload: fails if any slate or guide voice would be left in
+    python3 video/build/make_video.py --final    # the upload: fails if any slate or guide voice is left, or if it runs 4:55 or more
 
 Drop-in files (optional, picked up automatically, any of .mov .mp4 .m4v for video, .m4a .wav .mp3 .aiff for voice):
     video/build/takes/sNN.mov    your screen recording (or face-cam take) for scene NN, replaces the slate. A face-cam
@@ -193,7 +193,8 @@ def speech_bounds(path):
     starts = [float(x) for x in re.findall(r'silence_start: ([\d.]+)', r.stderr)]
     ends = [float(x) for x in re.findall(r'silence_end: ([\d.]+)', r.stderr)]
     begin = ends[0] if starts and starts[0] < 0.05 and ends else 0.0
-    finish = starts[-1] if starts and (not ends or starts[-1] > ends[-1]) else d
+    # ffmpeg also reports a silence_end at the end of the file, so trailing silence shows as an end at (about) d.
+    finish = starts[-1] if starts and (len(ends) < len(starts) or ends[-1] >= d - 0.15) else d
     if finish - begin < 0.5:
         begin, finish = 0.0, d
     return begin, finish, d
@@ -370,6 +371,11 @@ def main():
         clips.append(build_scene(s, tmp))
         left = f"  placeholders: {', '.join(s['placeholders'])}" if s['placeholders'] else ''
         print(f"scene {s['n']:2d} {s['title'][:40]:40s} {s['duration']:6.2f}s  sound={s['source']}{left}", flush=True)
+    total = sum(s['duration'] for s in scenes)
+    if FINAL and total >= 295:
+        over = [f"scene {s['n']} {s['duration']:.1f}s (planned {s['planned']}s)" for s in scenes if s['duration'] > s['planned'] + 0.5]
+        sys.exit(f"--final: the video is {int(total // 60)}:{int(total % 60):02d}; it must stay under 4:55 (the limit is 5:00).\n"
+                 + ('Scenes longer than planned:\n  ' + '\n  '.join(over) if over else 'No scene ran over its plan: shorten the script.'))
     lst = os.path.join(WORK, 'scenes.txt')
     open(lst, 'w').write(''.join(f"file '{c}'\n" for c in clips))
     final = os.path.join(OUT, 'foretold-video.mp4')
