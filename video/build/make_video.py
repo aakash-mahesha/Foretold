@@ -9,7 +9,7 @@ Build the Foretold demo video from video/SCRIPT.md.
 Drop-in files (optional, picked up automatically, any of .mov .mp4 .m4v for video, .m4a .wav .mp3 .aiff for voice):
     video/build/takes/sNN.mov    your screen recording (or face-cam take) for scene NN, replaces the slate. A face-cam
                                  take keeps its own sound and length; a longer screen take makes the scene longer.
-                                 Scene 12 is half picture, half take: s12.mov holds only the Insights page.
+                                 Scene 14 is half picture, half take: s14.mov holds the Insights page, then the four glimpses.
     video/build/voice/sNN.m4a    your voice for scene NN, replaces the guide voice (or the face-cam's own sound).
                                  Silence before and after is fine: captions follow where the speech starts and ends.
 
@@ -36,7 +36,7 @@ FINAL = '--final' in sys.argv  # refuse to finish while a slate or the guide voi
 W, H, FPS = 1920, 1080, 30
 TTS_VOICE, TTS_RATE = 'Samantha', '178'
 LEAD, TAIL, GAP = 0.6, 0.7, 0.35  # seconds of air before the first line, after the last, between lines
-NO_FADE_AFTER = {3, 4}  # no fade between scene n and n+1: scenes 3, 4 and 5 are one continuous take
+NO_FADE_AFTER = {3, 4, 5}  # no fade between scene n and n+1: scenes 3 to 6 are one continuous take
 
 # Constellation palette
 NIGHT, LIME, SAGE, MIST = '#0D2119', '#D6FF3D', '#7FA58C', '#E8EFE5'
@@ -322,7 +322,7 @@ def build_scene(s, tmp):
         nxt = f'[v{i}]'
         filt.append(f"{last}[{i + 1}:v]overlay=0:0:enable='between(t,{a:.3f},{b:.3f})'{nxt}")
         last = nxt
-    # Fade each scene in and out, except across a continuous take (scenes 3 to 5 are one take, no dip to black).
+    # Fade each scene in and out, except across a continuous take (scenes 3 to 6 are one take, no dip to black).
     fades = ([] if s['n'] - 1 in NO_FADE_AFTER else ['fade=t=in:st=0:d=0.25']) \
         + ([] if s['n'] in NO_FADE_AFTER else [f'fade=t=out:st={max(0, dur - 0.25):.3f}:d=0.25'])
     filt.append(f"{last}{','.join(fades) or 'null'}[vout]")
