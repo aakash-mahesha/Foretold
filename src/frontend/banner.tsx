@@ -29,11 +29,11 @@ const Banner = ({ appearance, title, children }: { appearance: Look; title: stri
   const [open, setOpen] = useState(true);
   // Every banner is a Foretold card (dark-green strip, green frame); warnings show an orange chip instead of a yellow box.
   const tone = appearance === 'warning' ? 'warning' : appearance === 'error' ? 'danger' : 'info';
-  const toggle = <Button spacing="compact" onClick={() => setOpen(!open)}>{open ? 'Minimise' : 'Expand'}</Button>;
+  const toggle = <Button appearance="subtle" spacing="compact" onClick={() => setOpen(!open)}>{open ? 'Minimise' : 'Expand'}</Button>;
   return <BrandCard title={title} tone={tone} action={toggle}>{open ? children : null}</BrandCard>;
 };
 
-const quote = xcss({ borderLeftWidth: 'border.width.selected', borderLeftStyle: 'solid', borderLeftColor: 'color.border.warning', paddingLeft: 'space.100' });
+const quote = xcss({ borderLeftWidth: 'border.width.selected', borderLeftStyle: 'solid', borderLeftColor: 'color.border.accent.green', paddingLeft: 'space.100' });
 
 const App = () => {
   const [h, setH] = useState<Health | null>(null);

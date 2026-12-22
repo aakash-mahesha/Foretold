@@ -7,9 +7,9 @@ import ForgeReconciler, { Box, Button, Heading, Inline, Link, Lozenge, Modal, Mo
 import { view } from '@forge/bridge';
 import { call } from './call';
 import type { QueueCluster, QueueView } from '../core/queue';
-import { BrandHeader, brandLook } from './theme';
+import { BrandHeader, brandLook, pebble } from './theme';
 
-const box = xcss({ borderColor: 'color.border', borderWidth: 'border.width', borderStyle: 'solid', borderRadius: 'radius.medium', padding: 'space.150' });
+const box = pebble;
 const short = (t: string, n = 80) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
 
 const App = () => {
