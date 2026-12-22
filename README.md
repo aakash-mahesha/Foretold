@@ -64,7 +64,33 @@ Matching is deterministic and explained: every result lists the reason (the same
 - Written as the app (no user is present in an event or a transition): the review pre-fill comment, the resolve note, the badge property and the `deja-vu-guard` flag. These two comments cite issues from the indexed projects, so they assume reviewers can see those projects; turn `reviewPrefill` off, or leave the post function out of the workflow, where that is not true.
 - The customer portal shows only incidents an agent published (title, workaround section, report count), never issue keys, and only for the portal's own project.
 
-## Install and run
+## Try it on your own site (judges start here)
+
+Foretold is one Forge app for Jira and Confluence (production version 2.0.0).
+
+1. **Install:** open the installation link on the Devpost page, pick your site and click **Install**. It installs into Jira and Confluence together.
+2. **Set it up:** in Jira, go to **⚙ Settings → Apps → Foretold**. In the settings, list your Jira project keys in `jiraProjects` (leave it empty for all projects) and your Confluence space keys in `confluenceSpaces`, then click **Save settings** and **Index everything**.
+3. **Use it:**
+   - Open any incident, then the **Foretold** panel from the issue's **Apps** button.
+   - Decision pages (ADRs, RFCs) in Confluence get banners.
+   - In Rovo, pick the **Foretold** agent.
+   - On an open fix ticket, **Hand off with the history** writes the history into the description and can assign it to Jira Coding Agent. Start the agent from the ticket's **Agent sessions**.
+
+**An empty site shows nothing.** Foretold works on history. To see the demo story, load the Fernway demo data into the site with the seed script (see [Demo data](#demo-data)), then click **Use demo settings** and **Index everything**.
+
+**What the site needs:**
+
+| Feature | Needs |
+|---|---|
+| Issue panel, badge, banners, insights | Jira and Confluence |
+| Portal known issues, Problems, the queue page | Jira Service Management |
+| The Foretold agent and "Ask Foretold" | Rovo |
+| AI triage brief | Forge LLM (falls back to a template without it) |
+| Hand-off | Jira Coding Agent (Jira Standard or Premium with Rovo) |
+
+The fix trail (pull requests and the owner's team) uses Teamwork Graph, a Preview API. If Teamwork Graph is not available on your site, that line is left out and nothing else changes.
+
+## Install and run (from source)
 
 Needs the Forge CLI and Node.js 22 or later.
 
