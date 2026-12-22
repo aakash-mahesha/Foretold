@@ -312,7 +312,7 @@ resolver.define('escalate', async ({ payload, context }) => {
   catch (e: any) { return { error: String(e?.message ?? e) }; }
 });
 
-/** Panel on a fix ticket: the history block Déjà Vu would write, and whether the viewer may write it / hand it off. */
+/** Panel on a fix ticket: the history block Foretold would write, and whether the viewer may write it / hand it off. */
 resolver.define('getHandoff', async ({ context }) => {
   const key = issueKeyOf(context);
   if (!key) return { error: 'No issue in context.' };

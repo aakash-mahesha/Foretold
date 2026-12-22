@@ -53,7 +53,7 @@ export async function prepareHandoff(key: string): Promise<HandoffView> {
   ]);
   const canEdit = !!perms.EDIT_ISSUES;
   const canAssign = !!perms.ASSIGN_ISSUES;
-  if (!canEdit) notes.push(`You cannot edit ${key}, so Déjà Vu will not change it. Someone with "Edit issues" in ${project} can.`);
+  if (!canEdit) notes.push(`You cannot edit ${key}, so Foretold will not change it. Someone with "Edit issues" in ${project} can.`);
   if (!agent) notes.push(`${AGENT_NAME} is not set up for ${project} (it needs Jira Standard or Premium with Rovo), so only the history can be written.`);
   else if (!canAssign) notes.push(`You cannot assign issues in ${project}, so ${key} cannot be handed to ${AGENT_NAME} by you.`);
 
@@ -109,7 +109,7 @@ export async function prepareHandoff(key: string): Promise<HandoffView> {
 export async function applyHandoff(key: string, assign: boolean, accountId: string): Promise<{ written: boolean; assigned: boolean; agent?: string }> {
   const v = await prepareHandoff(key);
   if (!v.applies || !v.input) throw new Error(`${key} is not an open fix ticket, so there is no history to hand off.`);
-  if (!v.canEdit) throw new Error(`You cannot edit ${key}, so Déjà Vu did not change it. Ask someone with "Edit issues" permission.`);
+  if (!v.canEdit) throw new Error(`You cannot edit ${key}, so Foretold did not change it. Ask someone with "Edit issues" permission.`);
   if (assign && !v.agent) throw new Error(`${AGENT_NAME} is not available for ${key}. Write the history only, or ask an admin to set the agent up.`);
   if (assign && !v.canAssign) throw new Error(`You cannot assign ${key}, so it was not handed to ${AGENT_NAME}. Nothing was changed.`);
 

@@ -1,5 +1,5 @@
 // Hand-off to the Jira Coding Agent (roadmap item 7). Before a fix ticket (an open promise such as FERN-24) goes to the
-// coding agent, or to any person, Déjà Vu writes the history into the ticket's description: what failed before and how
+// coding agent, or to any person, Foretold writes the history into the ticket's description: what failed before and how
 // it was "fixed", the rules the team wrote that the fix must keep, and the limits a decision put on the system (ADR-003's
 // 8-pod cap). The agent reads the description, so the history travels with the work.
 //
@@ -84,7 +84,7 @@ export function handoffAdf(i: HandoffInput, site: string): any[] {
 }
 
 /**
- * The description with the block in it: an earlier Déjà Vu block (from its title to its end line, with the divider
+ * The description with the block in it: an earlier Foretold block (from its title to its end line, with the divider
  * before it) is replaced; otherwise the block is added at the end. Everything the team wrote stays as it was.
  */
 export function mergeDescription(description: any, block: any[]): any {
