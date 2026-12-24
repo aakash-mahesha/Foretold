@@ -44,3 +44,4 @@ eval/README.md
 # Archives (seed.zip contains seed/.state.json, which must never be committed)
 *.zip
 eval/feature-results.json
+video/
